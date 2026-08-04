@@ -364,6 +364,20 @@ export default class Api {
     });
   }
 
+  getAdminSubAccounts(accountId) {
+    let url = `${this.apiUrl}${this.endpoints.adminSubAccounts}`;
+    url = url.replace("{lmsAccountId}", accountId)
+
+    return fetch(url, {
+      method: "GET",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
+
+  }
+
   getAdminReport(courseId) {
     let url = `${this.apiUrl}${this.endpoints.adminReport}`;
     url = url.replace("{course}", courseId);
