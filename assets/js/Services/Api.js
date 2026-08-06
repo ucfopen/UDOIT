@@ -378,6 +378,20 @@ export default class Api {
 
   }
 
+  getAdminTermsCourses(accountId) {
+    let url = `${this.apiUrl}${this.endpoints.adminTermsAndCourses}`;
+    url = url.replace("{lmsAccountId}", accountId)
+
+    return fetch(url, {
+      method: "GET",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
+
+  }
+
   getAdminReport(courseId) {
     let url = `${this.apiUrl}${this.endpoints.adminReport}`;
     url = url.replace("{course}", courseId);
