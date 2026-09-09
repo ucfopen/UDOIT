@@ -1,11 +1,9 @@
 export default class Api {
-
     constructor(instanceInfo) {
       this.apiUrl = `https://${window.location.hostname}`;
       this.endpoints = {
         adminCourses: '/api/admin/courses/account/{account}/term/{term}',
         adminCourseReport: '/api/admin/courses/{course}/reports/full',
-        adminReport: '/api/admin/courses/{course}/reports/latest',
         adminReportHistory: '/api/admin/reports/account/{account}/term/{term}',
         adminUser: '/api/admin/users',
 
@@ -24,7 +22,6 @@ export default class Api {
         reviewFile: '/api/files/{file}/review',
         scanContent: '/api/sync/content/{contentItem}?report={getReport}',
         scanCourse: '/api/sync/{course}',
-        scanLmsCourse: '/api/admin/sync/lms/{lmsCourseId}',
         setMediaTracks: '/api/media/{mediaId}/settracks',
         setReportData: '/api/reports/{report}/setdata',
         updateContent: '/api/{file}/content',
@@ -135,19 +132,6 @@ export default class Api {
       if (filters.includeSubaccounts) {
           url += '?subaccounts=true'
       }
-
-      return fetch(url, {
-          method: 'GET',
-          credentials: 'include',
-          headers: {
-              'Content-Type': 'application/json',
-          },
-      });
-  }
-
-  getAdminReport(courseId) {
-      let url = `${this.apiUrl}${this.endpoints.adminReport}`
-      url = url.replace('{course}', courseId)
 
       return fetch(url, {
           method: 'GET',
@@ -379,32 +363,6 @@ export default class Api {
 
   }
 
-  getAdminTermsCourses(accountId) {
-    let url = `${this.apiUrl}${this.endpoints.adminTermsAndCourses}`;
-    url = url.replace("{lmsAccountId}", accountId)
-
-    return fetch(url, {
-      method: "GET",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
-    });
-
-  }
-
-  getAdminReport(courseId) {
-    let url = `${this.apiUrl}${this.endpoints.adminReport}`;
-    url = url.replace("{course}", courseId);
-
-    return this.fetchWithListeners(url, {
-      method: "GET",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
-    });
-  }
 
   getAdminUser() {
     let url = `${this.apiUrl}${this.endpoints.adminUser}`;
@@ -421,19 +379,6 @@ export default class Api {
   scanCourse(courseId) {
     let url = `${this.apiUrl}${this.endpoints.scanCourse}`;
     url = url.replace("{course}", courseId);
-
-    return this.fetchWithListeners(url, {
-      method: "GET",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
-    });
-  }
-
-  scanLmsCourse(lmsCourseId) {
-    let url = `${this.apiUrl}${this.endpoints.scanLmsCourse}`;
-    url = url.replace("{lmsCourseId}", lmsCourseId);
 
     return this.fetchWithListeners(url, {
       method: "GET",
