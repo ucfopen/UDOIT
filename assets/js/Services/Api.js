@@ -6,7 +6,6 @@ export default class Api {
         adminCourseReport: '/api/admin/courses/{course}/reports/full',
         adminReportHistory: '/api/admin/reports/account/{account}/term/{term}',
         adminUser: '/api/admin/users',
-
         getMediaTracks: '/api/media/{mediaId}/tracks',
         getIssueContent: '/api/issues/{issue}/content',
         getReport: '/api/courses/{course}/reports/{report}',
@@ -158,6 +157,21 @@ export default class Api {
   setInstanceInfo(instanceInfo) {
     this.instanceInfo = instanceInfo;
     this.apiUrl = instanceInfo.apiUrl;
+  }
+
+  getAdminReportsIssues(accountId, termId){
+    let url = `${this.apiUrl}${this.endpoints.adminReportsIssues}`;
+    url = url
+      .replace("{account}", accountId)
+      .replace("{term}", termId);
+
+    return this.fetchWithListeners(url, {
+      method: "GET",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
   }
 
   getReport(reportId) {
