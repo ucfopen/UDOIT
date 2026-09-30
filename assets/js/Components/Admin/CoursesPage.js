@@ -18,7 +18,7 @@ export default function CoursePage({
       text: t("report.header.course_name"),
       alignText: "center",
     },
-    { id: "instructors", text: "Instructors", alignText: "center", sortable: false },
+    { id: "instructors", text: t("admin.dashboard.header.instructors"), alignText: "center", sortable: false },
     {
       id: "lastUpdated",
       text: t("report.header.last_scanned"),
