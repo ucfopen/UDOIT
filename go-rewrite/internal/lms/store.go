@@ -12,6 +12,7 @@ type Store interface {
 	ContentByID(context.Context, int64) (record.Content, bool, error)
 	ContentByCourse(context.Context, int64) ([]record.Content, error)
 	UpsertContent(context.Context, []record.Content) ([]record.Content, error)
+	DeleteContentByIDs(context.Context, []int64) error
 	FileByID(context.Context, int64) (record.File, bool, error)
 	CreateFile(context.Context, record.File) (record.File, error)
 	FilesByCourse(context.Context, int64) ([]record.File, error)

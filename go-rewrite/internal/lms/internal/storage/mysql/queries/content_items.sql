@@ -13,6 +13,10 @@ SELECT id, course_id, content_hash, content_changed_at, external_id, external_da
 FROM content_item
 WHERE course_id = sqlc.arg(course_id);
 
+-- name: DeleteContentItemsByIDs :exec
+DELETE FROM content_item
+WHERE id IN (sqlc.slice('content_item_ids'));
+
 -- name: CreateContentItem :execresult
 INSERT INTO content_item (course_id, content_hash, content_changed_at, external_id, external_data)
 VALUES (

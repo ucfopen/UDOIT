@@ -30,6 +30,16 @@ func (m *Service) SynchronizeCourse(ctx context.Context, principal auth.Principa
 	if err != nil {
 		return CourseSynchronization{}, err
 	}
+	externalContentIDs := make(map[string]struct{}, len(externalContent.ContentItems))
+	for _, item := range externalContent.ContentItems {
+		externalContentIDs[item.ExternalID] = struct{}{}
+	}
+	removedContentIDs := make([]int64, 0)
+	for _, item := range currentContentItems {
+		if _, exists := externalContentIDs[item.ExternalID]; !exists {
+			removedContentIDs = append(removedContentIDs, item.ID)
+		}
+	}
 	changedContent := make([]ScannableContent, 0, len(externalContent.ContentItems))
 	contentToPersist := make([]ContentItem, 0, len(externalContent.ContentItems))
 	for _, item := range externalContent.ContentItems {
@@ -64,6 +74,14 @@ func (m *Service) SynchronizeCourse(ctx context.Context, principal auth.Principa
 			if id, ok := idMap[changedContent[i].ExternalID]; ok {
 				changedContent[i].ID = id
 			}
+		}
+	}
+	if len(removedContentIDs) > 0 {
+		// Deleting content_item rows relies on the shared database's ON DELETE CASCADE
+		// to remove linked HTML issues and file references. If LMS and accessibility
+		// storage are separated, this must become an explicit cross-module deletion.
+		if err := m.store.DeleteContentByIDs(ctx, removedContentIDs); err != nil {
+			return CourseSynchronization{}, err
 		}
 	}
 	filesToSync := make([]FileSyncInput, len(externalContent.Files))

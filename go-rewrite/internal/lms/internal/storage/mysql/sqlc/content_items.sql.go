@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -161,4 +162,24 @@ func (q *Queries) GetContentItemsByCourseID(ctx context.Context, courseID uint64
 		return nil, err
 	}
 	return items, nil
+}
+
+const deleteContentItemsByIDs = `-- name: DeleteContentItemsByIDs :exec
+DELETE FROM content_item
+WHERE id IN (/*SLICE:content_item_ids*/?)
+`
+
+func (q *Queries) DeleteContentItemsByIDs(ctx context.Context, contentItemIds []uint64) error {
+	query := deleteContentItemsByIDs
+	var queryParams []interface{}
+	if len(contentItemIds) > 0 {
+		for _, id := range contentItemIds {
+			queryParams = append(queryParams, id)
+		}
+		query = strings.Replace(query, "/*SLICE:content_item_ids*/?", strings.Repeat(",?", len(contentItemIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:content_item_ids*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	return err
 }

@@ -15,6 +15,8 @@ type ContentItem struct {
 }
 
 type ContentSnapshot struct {
+	// ContentItems must contain the complete course content listing. Synchronization
+	// treats omitted persisted items as deleted after GetContent succeeds.
 	ContentItems []Content
 	Files        []File
 }

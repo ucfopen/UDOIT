@@ -1,0 +1,156 @@
+package lms
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"rewritetest/internal/lms/internal/provider"
+	"rewritetest/internal/lms/internal/record"
+	"rewritetest/internal/lms/internal/storage"
+	"rewritetest/internal/shared/auth"
+)
+
+func TestSynchronizeCourseDeletesContentMissingFromLMS(t *testing.T) {
+	lastChanged := time.Now()
+	contents := []record.Content{
+		{ID: 11, CourseID: 42, ExternalID: "page:removed"},
+		{ID: 12, CourseID: 42, ExternalID: "page:retained", ContentHash: hashLMSContent("retained"), ContentChangedAt: lastChanged},
+	}
+	var deleted []int64
+	result := providerContentResult{
+		snapshot: provider.ContentSnapshot{ContentItems: []provider.Content{{ExternalID: "page:retained", HTML: "retained"}}},
+	}
+	store := synchronizationStore(contents, &contents, &deleted)
+	service := synchronizationService(t, store, result)
+
+	_, err := service.SynchronizeCourse(context.Background(), testPrincipal(), 42, lastChanged.Add(time.Hour))
+	if err != nil {
+		t.Fatalf("SynchronizeCourse returned error: %v", err)
+	}
+	if len(deleted) != 1 || deleted[0] != 11 {
+		t.Fatalf("deleted content IDs = %v, want [11]", deleted)
+	}
+	if len(contents) != 1 || contents[0].ID != 12 {
+		t.Fatalf("remaining content items = %+v, want retained item 12", contents)
+	}
+}
+
+func TestSynchronizeCourseDoesNotDeleteContentWhenLMSFetchFails(t *testing.T) {
+	contents := []record.Content{{ID: 11, CourseID: 42, ExternalID: "page:existing"}}
+	var deleted []int64
+	result := providerContentResult{err: errors.New("LMS unavailable")}
+	store := synchronizationStore(contents, &contents, &deleted)
+	service := synchronizationService(t, store, result)
+
+	if _, err := service.SynchronizeCourse(context.Background(), testPrincipal(), 42, time.Time{}); err == nil {
+		t.Fatal("SynchronizeCourse returned nil error, want LMS fetch failure")
+	}
+	if len(deleted) != 0 {
+		t.Fatalf("deleted content IDs = %v, want none", deleted)
+	}
+	if len(contents) != 1 || contents[0].ID != 11 {
+		t.Fatalf("content items after failed synchronization = %+v, want existing item retained", contents)
+	}
+}
+
+type providerContentResult struct {
+	snapshot provider.ContentSnapshot
+	err      error
+}
+
+type synchronizationProvider struct {
+	result providerContentResult
+}
+
+func (s synchronizationProvider) Type() string                               { return "test" }
+func (s synchronizationProvider) ValidateConfiguration(map[string]any) error { return nil }
+func (s synchronizationProvider) CourseFromLaunch(jwt.MapClaims) (provider.Course, error) {
+	return provider.Course{}, nil
+}
+func (s synchronizationProvider) CanReadCourseContent(context.Context, int64, provider.Course) (bool, error) {
+	return true, nil
+}
+func (s synchronizationProvider) GetContent(context.Context, int64, provider.Course, []provider.ContentItem) (provider.ContentSnapshot, error) {
+	return s.result.snapshot, s.result.err
+}
+func (s synchronizationProvider) GetContentHTML(context.Context, int64, provider.Course, provider.ContentItem) (string, error) {
+	return "", nil
+}
+func (s synchronizationProvider) UpdateContentHTML(context.Context, int64, provider.Course, provider.ContentItem, string) error {
+	return nil
+}
+func (s synchronizationProvider) ResolveFileReferences(context.Context, provider.Course, []provider.Reference, []provider.File) ([]provider.ResolvedReference, error) {
+	return nil, nil
+}
+func (s synchronizationProvider) BeginFileUpload(context.Context, int64, provider.Course, provider.File, string, int64) (provider.UploadTarget, error) {
+	return provider.UploadTarget{}, nil
+}
+func (s synchronizationProvider) CompleteFileUpload(context.Context, int64, provider.Course, provider.File, string, map[string]any) (provider.UploadedFile, error) {
+	return provider.UploadedFile{}, nil
+}
+func (s synchronizationProvider) BeginAuthentication(context.Context, int64, int64, string) (provider.AuthChallenge, error) {
+	return provider.AuthChallenge{}, nil
+}
+func (s synchronizationProvider) CompleteAuthentication(context.Context, record.AuthAttempt, jwt.MapClaims, string) (string, error) {
+	return "", nil
+}
+
+func synchronizationStore(contents []record.Content, remaining *[]record.Content, deleted *[]int64) *storage.MockStore {
+	return &storage.MockStore{
+		CourseByIDFunc: func(_ context.Context, id int64) (record.Course, bool, error) {
+			return record.Course{ID: id, TenantID: 7}, true, nil
+		},
+		ContentByCourseFunc: func(context.Context, int64) ([]record.Content, error) {
+			return append([]record.Content(nil), contents...), nil
+		},
+		ProviderConfigurationFunc: func(_ context.Context, tenantID int64) (record.ProviderConfiguration, bool, error) {
+			return record.ProviderConfiguration{TenantID: tenantID, LMSKey: "test"}, true, nil
+		},
+		UpsertContentFunc: func(_ context.Context, persisted []record.Content) ([]record.Content, error) {
+			return persisted, nil
+		},
+		DeleteContentByIDsFunc: func(_ context.Context, ids []int64) error {
+			*deleted = append(*deleted, ids...)
+			removed := make(map[int64]struct{}, len(ids))
+			for _, id := range ids {
+				removed[id] = struct{}{}
+			}
+			kept := (*remaining)[:0]
+			for _, item := range *remaining {
+				if _, ok := removed[item.ID]; !ok {
+					kept = append(kept, item)
+				}
+			}
+			*remaining = kept
+			return nil
+		},
+		SyncFilesFunc: func(context.Context, int64, []record.FileSync) error { return nil },
+		FilesByCourseFunc: func(context.Context, int64) ([]record.File, error) {
+			return []record.File{}, nil
+		},
+	}
+}
+
+func synchronizationService(t *testing.T, store *storage.MockStore, result providerContentResult) *Service {
+	t.Helper()
+	service, err := NewService(Config{
+		Store: store, AuthAttempts: &storage.MockRepositories{},
+		ProviderFactories: map[string]provider.Factory{
+			"test": func(map[string]any, string, provider.CredentialRepository, provider.AuthAttemptRepository) (provider.Provider, error) {
+				return synchronizationProvider{result: result}, nil
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewService returned error: %v", err)
+	}
+	return service
+}
+
+func testPrincipal() auth.Principal {
+	return auth.Principal{AgentID: 17, TenantID: 7}
+}

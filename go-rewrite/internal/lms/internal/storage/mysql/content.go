@@ -43,6 +43,17 @@ func (r *Store) ContentByCourse(ctx context.Context, courseID int64) ([]record.C
 	return contentItems, nil
 }
 
+func (r *Store) DeleteContentByIDs(ctx context.Context, contentIDs []int64) error {
+	if len(contentIDs) == 0 {
+		return nil
+	}
+	uintContentIDs := make([]uint64, len(contentIDs))
+	for i, id := range contentIDs {
+		uintContentIDs[i] = uint64(id)
+	}
+	return r.queries.DeleteContentItemsByIDs(ctx, uintContentIDs)
+}
+
 func (r *Store) UpsertContent(ctx context.Context, contentItems []record.Content) ([]record.Content, error) {
 	if len(contentItems) == 0 {
 		return []record.Content{}, nil
