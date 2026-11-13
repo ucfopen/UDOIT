@@ -15,6 +15,8 @@ const saveDefaultsBtn = document.getElementById("save-defaults");
 const replayBtn = document.getElementById("replay");
 const fileIDInput = document.getElementById("file-id");
 const courseIDInput = document.getElementById("course-id-input");
+const realtimeStatusEl = document.getElementById("realtime-status");
+const scanProgressEl = document.getElementById("scan-progress");
 const htmlIssuePanel = document.getElementById("html-issue-panel");
 const htmlIssuePosition = document.getElementById("html-issue-position");
 const htmlIssueSummary = document.getElementById("html-issue-summary");
@@ -43,12 +45,14 @@ let lastRequestConfig = null;
 let htmlIssues = [];
 let selectedHtmlIssueIndex = -1;
 let issueHTMLRequestID = 0;
+let activeScanCourseID = null;
 let uploadState = {
   sessionID: "",
   instruction: null,
   file: null,
 };
 renderLaunchContext();
+connectRealtimeEvents();
 
 checkAuthBtn.addEventListener("click", async () => {
   const userID = Number(prefsForm.elements.userId.value || 0);
@@ -122,6 +126,7 @@ deleteFileBtn.addEventListener("click", async () => {
 });
 scanCourseBtn.addEventListener("click", async () => {
   const courseID = Number(courseIDInput.value || 1);
+  activeScanCourseID = courseID;
   issueHTMLRequestID++;
   htmlIssues = [];
   selectedHtmlIssueIndex = -1;
@@ -129,10 +134,12 @@ scanCourseBtn.addEventListener("click", async () => {
   htmlIssuePanel.hidden = false;
   renderHTMLIssueSelection();
   setIssuePanelStatus("Scanning course...");
+  scanProgressEl.textContent = "Waiting for scan progress…";
   try {
     const response = await requestJSON(`/go/accessibility/scan/courses/${courseID}`, { method: "POST" });
     renderPayload(response.payload);
     if (!response.ok) throw new Error(response.payload?.error?.message || `Scan failed (${response.status})`);
+    scanProgressEl.textContent = "Scan complete.";
     htmlIssues = Array.isArray(response.payload?.issues) ? response.payload.issues : [];
     htmlIssuePanel.hidden = false;
     if (htmlIssues.length === 0) {
@@ -145,9 +152,39 @@ scanCourseBtn.addEventListener("click", async () => {
     renderHTMLIssueSelection();
     await loadSelectedIssueHTML();
   } catch (error) {
+    scanProgressEl.textContent = "Scan failed.";
     setIssuePanelStatus(error instanceof Error ? error.message : String(error), true);
   }
 });
+
+function connectRealtimeEvents() {
+  const events = new EventSource("/go/events", { withCredentials: true });
+  events.onopen = () => {
+    realtimeStatusEl.textContent = "Events connected";
+    realtimeStatusEl.classList.remove("error");
+  };
+  events.onerror = () => {
+    realtimeStatusEl.textContent = "Reconnecting to events…";
+    realtimeStatusEl.classList.add("error");
+  };
+  events.addEventListener("scan.progress", (event) => {
+    try {
+      const progress = JSON.parse(event.data);
+      if (Number(progress.courseId) !== activeScanCourseID) return;
+      const labels = {
+        starting: "Starting course scan…",
+        synchronizing: "Synchronizing course content…",
+        scanning: "Checking content for accessibility issues…",
+        saving: "Saving scan results…",
+        complete: "Scan complete.",
+        failed: "Scan failed.",
+      };
+      scanProgressEl.textContent = labels[progress.stage] || `Scan: ${progress.stage}`;
+    } catch (error) {
+      console.error("Invalid scan progress event", error);
+    }
+  });
+}
 
 previousHtmlIssueBtn.addEventListener("click", async () => {
   if (selectedHtmlIssueIndex <= 0) return;

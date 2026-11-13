@@ -14,6 +14,10 @@ type LMSDataService interface {
 	SynchronizeCourse(ctx context.Context, principal auth.Principal, courseID int64, changedSince time.Time) (lms.CourseSynchronization, error)
 }
 
+type CourseContentAuthorizer interface {
+	CanReadCourseContent(ctx context.Context, principal auth.Principal, courseID int64) (bool, error)
+}
+
 type LMSFileReferenceService interface {
 	AddFileReferences(ctx context.Context, principal auth.Principal, request lms.AddFileReferencesRequest) error
 }
@@ -46,6 +50,13 @@ func NewScanCourseUseCase(
 }
 
 func (u *ScanCourseUseCase) Execute(ctx context.Context, principal auth.Principal, courseID int64) ([]*domain.HTMLIssue, error) {
+	return u.ExecuteWithProgress(ctx, principal, courseID, nil)
+}
+
+func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal auth.Principal, courseID int64, progress func(string)) ([]*domain.HTMLIssue, error) {
+	if progress != nil {
+		progress("synchronizing")
+	}
 	lastCompletedAt, err := u.scanRepository.LastCompletedAt(ctx, courseID)
 	if err != nil {
 		return nil, err
@@ -82,11 +93,17 @@ func (u *ScanCourseUseCase) Execute(ctx context.Context, principal auth.Principa
 		contentItemIDs[i] = content.ID
 	}
 
+	if progress != nil {
+		progress("scanning")
+	}
 	scanResult, err := u.scanner.ScanContent(ctx, scanItems)
 	if err != nil {
 		return nil, err
 	}
 
+	if progress != nil {
+		progress("saving")
+	}
 	if err := u.htmlIssueRepository.DeleteByContentItemIDs(ctx, contentItemIDs); err != nil {
 		return nil, err
 	}

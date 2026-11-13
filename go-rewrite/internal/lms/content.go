@@ -35,6 +35,23 @@ type ExternalContentItem struct {
 	HTML         string
 }
 
+func (m *Service) CanReadCourseContent(ctx context.Context, principal auth.Principal, courseID int64) (bool, error) {
+	course, found, err := m.store.CourseByID(ctx, courseID)
+	if err != nil {
+		return false, err
+	}
+	if !found || course.TenantID != principal.TenantID {
+		return false, apperr.New(apperr.CodeNotFound, "Course not found")
+	}
+	lmsProvider, err := m.providerForTenant(ctx, principal.TenantID)
+	if err != nil {
+		return false, err
+	}
+	return lmsProvider.CanReadCourseContent(ctx, principal.AgentID, provider.Course{
+		ID: course.ID, ExternalID: course.ExternalID, ExternalData: course.ExternalData,
+	})
+}
+
 func (m *Service) GetCourseContent(ctx context.Context, req GetCourseContentRequest) (ExternalCourseContent, error) {
 	lmsProvider, err := m.providerForTenant(ctx, req.TenantID)
 	if err != nil {

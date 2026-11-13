@@ -11,6 +11,7 @@ import (
 	"rewritetest/internal/accessibility/internal/infrastructure"
 	"rewritetest/internal/auth"
 	"rewritetest/internal/lms"
+	"rewritetest/internal/realtime"
 
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
@@ -25,6 +26,8 @@ type Module struct {
 func New(
 	db *sql.DB,
 	redisClient *redis.Client,
+	realtimePublisher realtime.Publisher,
+	courseContentAuthorizer application.CourseContentAuthorizer,
 	lmsModule application.LMSDataService,
 	lmsFileReferences application.LMSFileReferenceService,
 	fileDataService application.FileDataService,
@@ -79,7 +82,6 @@ func New(
 		fileUploader,
 		fileUploadSessionRepository,
 	)
-
 	handler := internal.NewHandler(
 		scanCourseUseCase,
 		createReportUseCase,
@@ -89,6 +91,8 @@ func New(
 		markFileAsReviewedUseCase,
 		beginFileReplacementUseCase,
 		completeFileReplacementUseCase,
+		realtimePublisher,
+		courseContentAuthorizer,
 	)
 
 	return &Module{

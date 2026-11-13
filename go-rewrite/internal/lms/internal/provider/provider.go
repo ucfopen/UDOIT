@@ -22,6 +22,7 @@ type Provider interface {
 	Type() string
 	ValidateConfiguration(map[string]any) error
 	CourseFromLaunch(jwt.MapClaims) (Course, error)
+	CanReadCourseContent(context.Context, int64, Course) (bool, error)
 	GetContent(context.Context, int64, Course, []ContentItem) (ContentSnapshot, error)
 	GetContentHTML(context.Context, int64, Course, ContentItem) (string, error)
 	UpdateContentHTML(context.Context, int64, Course, ContentItem, string) error

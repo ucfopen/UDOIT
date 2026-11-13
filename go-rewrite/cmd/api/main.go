@@ -16,6 +16,7 @@ import (
 	"rewritetest/internal/i18n"
 	"rewritetest/internal/lms"
 	"rewritetest/internal/lti"
+	"rewritetest/internal/realtime"
 	"rewritetest/internal/shared/http/middleware"
 	"rewritetest/internal/tenants"
 	"rewritetest/internal/users"
@@ -65,14 +66,27 @@ func main() {
 		log.Fatal(err)
 	}
 	authModule := auth.New(client)
+	realtimeModule := realtime.New(authModule)
 	i18nModule := i18n.New()
 	usersModule := users.New(db, i18nModule, authModule)
-	accessibilityModule := accessibility.New(db, client, lmsModule, lmsModule, lmsModule, lmsModule, lmsModule, lmsModule, lmsModule, authModule)
+	accessibilityModule := accessibility.New(
+		db, client, realtimeModule,
+		lmsModule, // course content authorizer
+		lmsModule, // course synchronization
+		lmsModule, // file references
+		lmsModule, // file data
+		lmsModule, // course retrieval
+		lmsModule, // file uploader
+		lmsModule, // HTML updater
+		lmsModule, // HTML retriever
+		authModule,
+	)
 	tenantsModule := tenants.New(db, lmsModule)
 	ltiModule := lti.New(client, db, usersModule, authModule, lmsModule, lmsModule, tenantsModule, lmsModule, os.Getenv("GO_BASE_URL"))
 
 	// Register routes
 	usersModule.RegisterRoutes(router.Group("/users"))
+	realtimeModule.RegisterRoutes(router.Group("/"))
 	ltiModule.RegisterRoutes(router.Group("/lti"))
 	lmsModule.RegisterRoutes(router.Group("/lms"))
 	accessibilityModule.RegisterRoutes(router.Group("/accessibility"))

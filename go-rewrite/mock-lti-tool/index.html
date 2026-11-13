@@ -49,7 +49,9 @@
         <div class="inline-row">
           <button type="button" id="scan-course">Scan Course</button>
           <input type="number" id="course-id-input" min="1" aria-label="Course ID" />
+          <span class="status" id="realtime-status" aria-live="polite">Connecting to events…</span>
         </div>
+        <p class="status" id="scan-progress" aria-live="polite">Waiting for a scan.</p>
       </section>
 
       <section class="card" id="html-issue-panel" hidden>

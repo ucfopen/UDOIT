@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"rewritetest/internal/lms/internal/provider"
 	"rewritetest/internal/lms/internal/record"
 	"rewritetest/internal/lms/internal/storage"
 )
@@ -142,6 +143,50 @@ func TestReplacePageFileReferencesReturnsCanvasUpdateFailure(t *testing.T) {
 	err := canvasProvider.replacePageFileReferences(context.Background(), 17, "42", "34", "55", "old.pdf", "new.pdf")
 	if err == nil || !strings.Contains(err.Error(), "update page") || !strings.Contains(err.Error(), "permission denied") {
 		t.Fatalf("expected contextual Canvas update error, got %v", err)
+	}
+}
+
+func TestCanReadCourseContentChecksCurrentUserCanvasPermission(t *testing.T) {
+	tests := []struct {
+		name       string
+		status     int
+		body       string
+		wantAccess bool
+	}{
+		{name: "permission granted", status: http.StatusOK, body: `{"permissions":{"read_course_content":true}}`, wantAccess: true},
+		{name: "permission denied", status: http.StatusOK, body: `{"permissions":{"read_course_content":false}}`},
+		{name: "permission omitted", status: http.StatusOK, body: `{"permissions":{}}`},
+		{name: "course inaccessible", status: http.StatusForbidden},
+		{name: "course hidden", status: http.StatusNotFound},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/api/v1/courses/42" || r.URL.Query().Get("include[]") != "permissions" {
+					t.Errorf("unexpected Canvas permission request: %s %s?%s", r.Method, r.URL.Path, r.URL.RawQuery)
+					http.NotFound(w, r)
+					return
+				}
+				if r.Header.Get("Authorization") != "Bearer access" {
+					t.Errorf("request did not use the user's Canvas credential: %q", r.Header.Get("Authorization"))
+				}
+				w.WriteHeader(test.status)
+				if test.body != "" {
+					_, _ = w.Write([]byte(test.body))
+				}
+			}))
+			defer server.Close()
+			canvasProvider := newReplacementTestCanvas(t, server)
+			allowed, err := canvasProvider.CanReadCourseContent(context.Background(), 17, provider.Course{
+				ExternalData: map[string]any{"course_id": "42"},
+			})
+			if err != nil {
+				t.Fatalf("CanReadCourseContent returned error: %v", err)
+			}
+			if allowed != test.wantAccess {
+				t.Fatalf("CanReadCourseContent = %t, want %t", allowed, test.wantAccess)
+			}
+		})
 	}
 }
 

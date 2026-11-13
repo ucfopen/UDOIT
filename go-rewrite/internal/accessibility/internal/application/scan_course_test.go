@@ -79,11 +79,23 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 		scanCourseRepository{},
 	)
 
-	issues, err := useCase.Execute(context.Background(), auth.Principal{AgentID: 17}, 42)
+	var stages []string
+	issues, err := useCase.ExecuteWithProgress(context.Background(), auth.Principal{AgentID: 17}, 42, func(stage string) {
+		stages = append(stages, stage)
+	})
 	if err != nil {
 		t.Fatalf("Execute returned error: %v", err)
 	}
 	if len(issues) != 2 || issues[0] != oldIssue || issues[1] != newIssue {
 		t.Fatalf("expected existing and newly scanned issues, got %+v", issues)
+	}
+	wantStages := []string{"synchronizing", "scanning", "saving"}
+	if len(stages) != len(wantStages) {
+		t.Fatalf("unexpected progress stages: %v", stages)
+	}
+	for i, want := range wantStages {
+		if stages[i] != want {
+			t.Fatalf("unexpected progress stages: %v", stages)
+		}
 	}
 }

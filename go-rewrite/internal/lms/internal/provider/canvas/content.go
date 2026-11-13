@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -247,6 +248,26 @@ func (p *Canvas) GetContent(
 		ContentItems: courseContents,
 		Files:        fileSyncItems,
 	}, nil
+}
+
+type canvasCoursePermissionsResponse struct {
+	ReadCourseContent bool `json:"read_course_content"`
+}
+
+func (p *Canvas) CanReadCourseContent(ctx context.Context, userID int64, course provider.Course) (bool, error) {
+	canvasCourse, err := p.asCanvasCourse(course)
+	if err != nil {
+		return false, err
+	}
+	permissionsQuery := url.Values{"permissions": {"read_course_content"}}.Encode()
+	response, status, err := fetchOneJSON[canvasCoursePermissionsResponse](p, ctx, userID, "/api/v1/courses/"+canvasCourse.courseID+"/permissions?"+permissionsQuery)
+	if status == http.StatusForbidden || status == http.StatusNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return response.ReadCourseContent, nil
 }
 
 func (p *Canvas) UpdateContentHTML(ctx context.Context, userID int64, course provider.Course, content provider.ContentItem, html string) error {

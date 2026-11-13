@@ -2,6 +2,7 @@ package internal
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"rewritetest/internal/accessibility/internal/application"
 	"rewritetest/internal/accessibility/internal/domain"
 	"rewritetest/internal/auth"
+	"rewritetest/internal/realtime"
 	"rewritetest/internal/shared/apperr"
 	sharedAuth "rewritetest/internal/shared/auth"
 
@@ -29,6 +31,14 @@ type Handler struct {
 	markFileAsReviewedUseCase      *application.MarkFileAsReviewedUseCase
 	beginFileReplacementUseCase    *application.BeginFileReplacementUseCase
 	completeFileReplacementUseCase *application.CompleteFileReplacementUseCase
+	scanCoordinator                *scanCoordinator
+	scanCourseProgressUseCase      interface {
+		ExecuteWithProgress(context.Context, sharedAuth.Principal, int64, func(string)) ([]*domain.HTMLIssue, error)
+	}
+	scanPublisher           realtime.Publisher
+	courseContentAuthorizer interface {
+		CanReadCourseContent(context.Context, sharedAuth.Principal, int64) (bool, error)
+	}
 }
 
 func NewHandler(
@@ -44,8 +54,12 @@ func NewHandler(
 	markFileAsReviewedUseCase *application.MarkFileAsReviewedUseCase,
 	beginFileReplacementUseCase *application.BeginFileReplacementUseCase,
 	completeFileReplacementUseCase *application.CompleteFileReplacementUseCase,
+	scanPublisher realtime.Publisher,
+	courseContentAuthorizer interface {
+		CanReadCourseContent(context.Context, sharedAuth.Principal, int64) (bool, error)
+	},
 ) *Handler {
-	return &Handler{
+	handler := &Handler{
 		scanCourseUseCase:              scanCourseUseCase,
 		createReportUseCase:            createReportUseCase,
 		markHtmlAsReviewedUseCase:      markHtmlAsReviewedUseCase,
@@ -54,7 +68,16 @@ func NewHandler(
 		markFileAsReviewedUseCase:      markFileAsReviewedUseCase,
 		beginFileReplacementUseCase:    beginFileReplacementUseCase,
 		completeFileReplacementUseCase: completeFileReplacementUseCase,
+		scanCoordinator:                newScanCoordinator(),
+		scanPublisher:                  scanPublisher,
+		courseContentAuthorizer:        courseContentAuthorizer,
 	}
+	if progressUseCase, ok := scanCourseUseCase.(interface {
+		ExecuteWithProgress(context.Context, sharedAuth.Principal, int64, func(string)) ([]*domain.HTMLIssue, error)
+	}); ok {
+		handler.scanCourseProgressUseCase = progressUseCase
+	}
+	return handler
 }
 
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authenticator auth.Authenticator) {
@@ -284,15 +307,34 @@ func (h *Handler) handleScanCourse(c *gin.Context) {
 		return
 	}
 
-	issues, err := h.scanCourseUseCase.Execute(c.Request.Context(), principal, courseID)
+	canRead, err := h.courseContentAuthorizer.CanReadCourseContent(c.Request.Context(), principal, courseID)
 	if err != nil {
 		c.Error(err)
 		return
 	}
+	if !canRead {
+		c.Error(apperr.Forbidden("User cannot read course content"))
+		return
+	}
 
-	err = h.createReportUseCase.Execute(c.Request.Context(), application.CreateReportCommand{
-		UserID:   principal.AgentID,
-		CourseID: courseID,
+	issues, err := h.scanCoordinator.Do(c.Request.Context(), principal.TenantID, principal.AgentID, courseID, func(scanCtx context.Context, progress func(string)) ([]*domain.HTMLIssue, error) {
+		var result []*domain.HTMLIssue
+		var scanErr error
+		if h.scanCourseProgressUseCase != nil {
+			result, scanErr = h.scanCourseProgressUseCase.ExecuteWithProgress(scanCtx, principal, courseID, progress)
+		} else {
+			result, scanErr = h.scanCourseUseCase.Execute(scanCtx, principal, courseID)
+		}
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		reportErr := h.createReportUseCase.Execute(scanCtx, application.CreateReportCommand{UserID: principal.AgentID, CourseID: courseID})
+		return result, reportErr
+	}, func(stage string) {
+		payload, marshalErr := json.Marshal(map[string]any{"courseId": courseID, "stage": stage})
+		if marshalErr == nil && h.scanPublisher != nil {
+			_ = h.scanPublisher.Publish(context.Background(), principal.TenantID, principal.AgentID, realtime.Event{Name: "scan.progress", Data: payload})
+		}
 	})
 	if err != nil {
 		c.Error(err)
