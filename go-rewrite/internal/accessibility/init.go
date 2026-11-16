@@ -81,7 +81,7 @@ func New(
 	)
 	handler := internal.NewHandler(
 		scanCourseUseCase,
-		application.NewGetLatestReportUseCase(reportRepository, htmlIssueRepository, fileIssueRepository),
+		application.NewGetReportHistoryUseCase(reportRepository),
 		markHtmlAsReviewedUseCase,
 		fixHTMLIssueUseCase,
 		getHTMLIssueContentUseCase,

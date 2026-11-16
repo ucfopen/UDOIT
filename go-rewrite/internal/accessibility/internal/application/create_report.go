@@ -22,9 +22,12 @@ func NewCreateReportUseCase(reportRepository domain.ReportRepository, issueRepos
 }
 
 type CreateReportCommand struct {
-	UserID       int64
-	CourseID     int64
-	CourseScanID int64
+	UserID         int64
+	CourseID       int64
+	CourseScanID   int64
+	ItemsScanned   int
+	ScanRules      map[string]int
+	ScannerVersion string
 }
 
 func (u *CreateReportUseCase) Execute(ctx context.Context, cmd CreateReportCommand) error {
@@ -58,7 +61,16 @@ func (u *CreateReportUseCase) Execute(ctx context.Context, cmd CreateReportComma
 	if err != nil {
 		return err
 	}
-	fileCount := len(fileIssues)
+	filesReviewed, filesPending := 0, 0
+	for _, issue := range fileIssues {
+		if issue.IsReviewed() {
+			filesReviewed++
+		} else {
+			filesPending++
+		}
+	}
+	filesTotal := len(fileIssues)
+	fileCount := filesTotal
 
 	report := domain.NewReport(
 		cmd.CourseID,
@@ -66,11 +78,16 @@ func (u *CreateReportUseCase) Execute(ctx context.Context, cmd CreateReportComma
 		errorCount,
 		suggestionCount,
 		fileCount,
+		cmd.ItemsScanned,
+		cmd.ScanRules,
+		filesTotal,
+		filesReviewed,
+		filesPending,
+		cmd.ScannerVersion,
 		cmd.UserID,
 		fixedCount,
 		resolvedCount,
 	)
-
 	_, err = u.reportRepository.Create(ctx, report)
 	if err != nil {
 		return err

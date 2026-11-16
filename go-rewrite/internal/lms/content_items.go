@@ -9,6 +9,7 @@ import (
 
 type CourseSynchronization struct {
 	Course          Course
+	ContentCount    int
 	ChangedContents []ScannableContent
 	Files           []File
 }

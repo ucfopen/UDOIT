@@ -107,3 +107,16 @@ func (f *FileIssue) ID() int64 {
 func (f *FileIssue) FileID() int64 {
 	return f.fileID
 }
+
+func (f *FileIssue) ReviewerIDValue() int64 {
+	if f.review == nil {
+		return 0
+	}
+	return f.review.reviewerID
+}
+func (f *FileIssue) ReviewedOnValue() time.Time {
+	if f.review == nil {
+		return time.Time{}
+	}
+	return f.review.reviewedOn
+}

@@ -46,9 +46,9 @@ func (f scanCourseUseCaseFunc) Execute(ctx context.Context, principal auth.Princ
 	return f(ctx, principal, courseID)
 }
 
-type latestReportUseCaseFunc func(context.Context, application.GetLatestReportQuery) (application.LatestReport, error)
+type reportHistoryUseCaseFunc func(context.Context, application.GetReportHistoryQuery) ([]*domain.Report, error)
 
-func (f latestReportUseCaseFunc) Execute(ctx context.Context, query application.GetLatestReportQuery) (application.LatestReport, error) {
+func (f reportHistoryUseCaseFunc) Execute(ctx context.Context, query application.GetReportHistoryQuery) ([]*domain.Report, error) {
 	return f(ctx, query)
 }
 
@@ -176,76 +176,33 @@ func TestScanCourseRouteChecksLMSReadPermissionBeforeJoiningScan(t *testing.T) {
 	}
 }
 
-func TestGetLatestReportRouteReturnsCourseReportAndIssues(t *testing.T) {
+func TestReportHistoryRouteReturnsSummariesAndSingleReportRouteIsAbsent(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	principal := auth.Principal{AgentID: 17, TenantID: 7, CourseID: 42}
-	createdAt := time.Date(2026, time.November, 9, 12, 0, 0, 0, time.UTC)
-	htmlIssue := domain.RehydrateHTMLIssue(5, 10, "image_alt", "/html/body/img", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, map[string]any{"message": "add alt"}, createdAt, createdAt)
-	fileIssue, err := domain.RehydrateFileIssue(6, 90, nil, nil, createdAt, createdAt)
-	if err != nil {
-		t.Fatalf("RehydrateFileIssue returned error: %v", err)
-	}
-	report := domain.RehydratePersistedReport(7, 42, 123, 1, 0, 1, 17, 0, 0, createdAt, createdAt)
-	var gotCourseID int64
-	getReportUseCase := latestReportUseCaseFunc(func(_ context.Context, query application.GetLatestReportQuery) (application.LatestReport, error) {
-		gotCourseID = query.CourseID
-		return application.LatestReport{Report: report, HTMLIssues: []*domain.HTMLIssue{htmlIssue}, FileIssues: []*domain.FileIssue{fileIssue}}, nil
-	})
-	authorizer := courseContentAuthorizerFunc(func(_ context.Context, gotPrincipal auth.Principal, courseID int64) (bool, error) {
-		if gotPrincipal != principal || courseID != 42 {
-			t.Fatalf("unexpected permission context: %+v course=%d", gotPrincipal, courseID)
+	created := time.Now()
+	report := domain.RehydrateReportSummary(7, 42, 123, 2, 1, 1, 5, map[string]int{"image_alt": 2}, 4, 1, 3, "scanner-v1", 17, 0, 0, created, created)
+	useCase := reportHistoryUseCaseFunc(func(_ context.Context, query application.GetReportHistoryQuery) ([]*domain.Report, error) {
+		if query.CourseID != 42 {
+			t.Fatalf("history course ID = %d, want 42", query.CourseID)
 		}
-		return true, nil
+		return []*domain.Report{report}, nil
 	})
-	handler := NewHandler(nil, getReportUseCase, nil, nil, nil, nil, nil, nil, nil, authorizer)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
+	authorizer := courseContentAuthorizerFunc(func(context.Context, auth.Principal, int64) (bool, error) { return true, nil })
+	handler := NewHandler(nil, useCase, nil, nil, nil, nil, nil, nil, nil, authorizer)
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
-
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/accessibility/courses/42/reports/latest", nil))
-	if response.Code != http.StatusOK {
-		t.Fatalf("unexpected status %d: %s", response.Code, response.Body.String())
+	historyResponse := httptest.NewRecorder()
+	router.ServeHTTP(historyResponse, httptest.NewRequest(http.MethodGet, "/accessibility/courses/42/reports", nil))
+	if historyResponse.Code != http.StatusOK || !strings.Contains(historyResponse.Body.String(), `"id":7`) {
+		t.Fatalf("report history route failed: status=%d body=%s", historyResponse.Code, historyResponse.Body.String())
 	}
-	var body struct {
-		Report struct {
-			ID           int64 `json:"id"`
-			CourseScanID int64 `json:"courseScanId"`
-			FileCount    int   `json:"fileCount"`
-		} `json:"report"`
-		HTMLIssues []htmlIssueResponse `json:"htmlIssues"`
-		FileIssues []fileIssueResponse `json:"fileIssues"`
-		Freshness  string              `json:"issueDataFreshness"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode response: %v", err)
-	}
-	if gotCourseID != 42 || body.Report.ID != 7 || body.Report.CourseScanID != 123 || body.Report.FileCount != 1 {
-		t.Fatalf("unexpected report response: %+v courseID=%d", body.Report, gotCourseID)
-	}
-	if len(body.HTMLIssues) != 1 || body.HTMLIssues[0].ID != 5 || len(body.FileIssues) != 1 || body.FileIssues[0].ID != 6 {
-		t.Fatalf("unexpected issue lists: HTML=%+v files=%+v", body.HTMLIssues, body.FileIssues)
-	}
-	if body.Freshness != "current" {
-		t.Fatalf("issue data freshness = %q, want current", body.Freshness)
-	}
-}
-
-func TestGetLatestReportRouteRejectsCourseOutsideLaunchedContext(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	principal := auth.Principal{AgentID: 17, TenantID: 7, CourseID: 42}
-	called := false
-	handler := NewHandler(nil, latestReportUseCaseFunc(func(context.Context, application.GetLatestReportQuery) (application.LatestReport, error) {
-		called = true
-		return application.LatestReport{}, nil
-	}), nil, nil, nil, nil, nil, nil, nil, testCourseContentAuthorizer())
-	router := gin.New()
-	router.Use(middleware.ErrorHandler())
-	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/accessibility/courses/43/reports/latest", nil))
-	if response.Code != http.StatusNotFound || called {
-		t.Fatalf("route should reject out-of-context course before lookup: status=%d called=%t body=%s", response.Code, called, response.Body.String())
+	for _, path := range []string{"/accessibility/courses/42/reports/latest", "/accessibility/courses/42/reports/7"} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusNotFound && response.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("removed route %s returned status %d: %s", path, response.Code, response.Body.String())
+		}
 	}
 }
 

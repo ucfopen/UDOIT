@@ -1,0 +1,11 @@
+ALTER TABLE report
+    ADD COLUMN items_scanned INT UNSIGNED NOT NULL DEFAULT 0,
+    ADD COLUMN scan_rules JSON NULL,
+    ADD COLUMN files_total INT UNSIGNED NOT NULL DEFAULT 0,
+    ADD COLUMN files_reviewed INT UNSIGNED NOT NULL DEFAULT 0,
+    ADD COLUMN files_pending_review INT UNSIGNED NOT NULL DEFAULT 0,
+    ADD COLUMN scanner_version VARCHAR(128) NULL;
+
+UPDATE report SET scan_rules = JSON_OBJECT() WHERE scan_rules IS NULL;
+ALTER TABLE report
+    MODIFY COLUMN scan_rules JSON NOT NULL;

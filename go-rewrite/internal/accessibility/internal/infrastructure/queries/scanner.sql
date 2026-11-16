@@ -1,30 +1,21 @@
 -- name: CreateReport :execresult
-INSERT INTO report (course_id, course_scan_id, error_count, suggestion_count, file_count, scanned_by, content_fixed, content_resolved)
+INSERT INTO report (course_id, course_scan_id, error_count, suggestion_count, file_count, items_scanned, scan_rules, files_total, files_reviewed, files_pending_review, scanner_version, scanned_by, content_fixed, content_resolved)
 VALUES (
   sqlc.arg(course_id),
   sqlc.arg(course_scan_id),
   sqlc.arg(error_count),
   sqlc.arg(suggestion_count),
   sqlc.arg(file_count),
+  sqlc.arg(items_scanned),
+  sqlc.arg(scan_rules),
+  sqlc.arg(files_total),
+  sqlc.arg(files_reviewed),
+  sqlc.arg(files_pending_review),
+  sqlc.arg(scanner_version),
   sqlc.arg(scanned_by),
   sqlc.arg(content_fixed),
   sqlc.arg(content_resolved)
  );
-
--- name: GetReportByID :one
-SELECT id, course_id, course_scan_id, error_count, suggestion_count, file_count, scanned_by, content_fixed, content_resolved, created_at, updated_at
-FROM report
-WHERE id = sqlc.arg(id)
-LIMIT 1;
-
--- name: GetLatestCompletedReportByCourseID :one
-SELECT r.id, r.course_id, r.course_scan_id, r.error_count, r.suggestion_count, r.file_count, r.scanned_by, r.content_fixed, r.content_resolved, r.created_at, r.updated_at
-FROM report r
-JOIN course_scan cs ON cs.id = r.course_scan_id
-WHERE r.course_id = sqlc.arg(course_id)
-  AND cs.completed_at IS NOT NULL
-ORDER BY cs.completed_at DESC, r.id DESC
-LIMIT 1;
 
 -- name: GetCourseScanByID :one
 SELECT id, course_id, scanned_by, started_at, completed_at

@@ -23,8 +23,8 @@ type Handler struct {
 		Execute(context.Context, sharedAuth.Principal, int64) ([]*domain.HTMLIssue, error)
 	}
 	markHtmlAsReviewedUseCase *application.MarkHtmlAsReviewedUseCase
-	getLatestReportUseCase    interface {
-		Execute(context.Context, application.GetLatestReportQuery) (application.LatestReport, error)
+	getReportHistoryUseCase   interface {
+		Execute(context.Context, application.GetReportHistoryQuery) ([]*domain.Report, error)
 	}
 	fixHTMLIssueUseCase            *application.FixHTMLIssueUseCase
 	getHTMLIssueContentUseCase     *application.GetHTMLIssueContentUseCase
@@ -45,8 +45,8 @@ func NewHandler(
 	scanCourseUseCase interface {
 		Execute(context.Context, sharedAuth.Principal, int64) ([]*domain.HTMLIssue, error)
 	},
-	getLatestReportUseCase interface {
-		Execute(context.Context, application.GetLatestReportQuery) (application.LatestReport, error)
+	getReportHistoryUseCase interface {
+		Execute(context.Context, application.GetReportHistoryQuery) ([]*domain.Report, error)
 	},
 	markHtmlAsReviewedUseCase *application.MarkHtmlAsReviewedUseCase,
 	fixHTMLIssueUseCase *application.FixHTMLIssueUseCase,
@@ -61,7 +61,7 @@ func NewHandler(
 ) *Handler {
 	handler := &Handler{
 		scanCourseUseCase:              scanCourseUseCase,
-		getLatestReportUseCase:         getLatestReportUseCase,
+		getReportHistoryUseCase:        getReportHistoryUseCase,
 		markHtmlAsReviewedUseCase:      markHtmlAsReviewedUseCase,
 		fixHTMLIssueUseCase:            fixHTMLIssueUseCase,
 		getHTMLIssueContentUseCase:     getHTMLIssueContentUseCase,
@@ -83,7 +83,7 @@ func NewHandler(
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authenticator auth.Authenticator) {
 	rg.Use(authenticator.WithAuth())
 	rg.POST("/scan/courses/:courseId", h.handleScanCourse)
-	rg.GET("/courses/:courseId/reports/latest", h.handleGetLatestReport)
+	rg.GET("/courses/:courseId/reports", h.handleGetReportHistory)
 	rg.PATCH("/mark-reviewed/issues/:id", h.handleMarkHTMLIssueAsReviewed)
 	rg.POST("/issues/:id/html", h.handleFixHTMLIssue)
 	rg.GET("/issues/:id/html", h.handleGetHTMLIssueContent)
@@ -178,8 +178,8 @@ type fileResponse struct {
 }
 
 type htmlIssueResponse struct {
-	ID            int64          `json:"id"`
-	ContentItemID int64          `json:"contentItemId"`
+	ID            int64          `json:"id,omitempty"`
+	ContentItemID int64          `json:"contentItemId,omitempty"`
 	ScanRuleID    string         `json:"scanRuleId"`
 	ContentXPath  string         `json:"contentXPath"`
 	Status        string         `json:"status"`
@@ -290,90 +290,79 @@ func parseFileIssueID(c *gin.Context) (int64, error) {
 	return issueID, nil
 }
 
-type fileIssueResponse struct {
-	ID         int64  `json:"id"`
-	FileID     int64  `json:"fileId"`
-	IsReviewed bool   `json:"isReviewed"`
-	ReviewerID int64  `json:"reviewerId,omitempty"`
-	ReviewedOn string `json:"reviewedOn,omitempty"`
-}
-
 type reportResponse struct {
-	ID              int64  `json:"id"`
-	CourseID        int64  `json:"courseId"`
-	CourseScanID    int64  `json:"courseScanId"`
-	ErrorCount      int    `json:"errorCount"`
-	SuggestionCount int    `json:"suggestionCount"`
-	FileCount       int    `json:"fileCount"`
-	ScannedBy       int64  `json:"scannedBy"`
-	ContentFixed    int    `json:"contentFixed"`
-	ContentResolved int    `json:"contentResolved"`
-	CreatedAt       string `json:"createdAt"`
-	UpdatedAt       string `json:"updatedAt"`
+	ID                 int64          `json:"id"`
+	CourseID           int64          `json:"courseId"`
+	CourseScanID       int64          `json:"courseScanId"`
+	ErrorCount         int            `json:"errorCount"`
+	SuggestionCount    int            `json:"suggestionCount"`
+	FileCount          int            `json:"fileCount"`
+	ItemsScanned       int            `json:"itemsScanned"`
+	ScanRules          map[string]int `json:"scanRules"`
+	FilesTotal         int            `json:"filesTotal"`
+	FilesReviewed      int            `json:"filesReviewed"`
+	FilesPendingReview int            `json:"filesPendingReview"`
+	ScannerVersion     string         `json:"scannerVersion,omitempty"`
+	ScannedBy          int64          `json:"scannedBy"`
+	ContentFixed       int            `json:"contentFixed"`
+	ContentResolved    int            `json:"contentResolved"`
+	CreatedAt          string         `json:"createdAt"`
+	UpdatedAt          string         `json:"updatedAt"`
 }
 
-func (h *Handler) handleGetLatestReport(c *gin.Context) {
+func serializeReport(report *domain.Report) reportResponse {
+	return reportResponse{
+		ID: report.ID(), CourseID: report.CourseID(), CourseScanID: report.CourseScanID(),
+		ErrorCount: report.ErrorCount(), SuggestionCount: report.SuggestionCount(), FileCount: report.FileCount(),
+		ItemsScanned: report.ItemsScanned(), ScanRules: report.ScanRules(), FilesTotal: report.FilesTotal(),
+		FilesReviewed: report.FilesReviewed(), FilesPendingReview: report.FilesPendingReview(), ScannerVersion: report.ScannerVersion(),
+		ScannedBy: report.ScannedBy(), ContentFixed: report.ContentFixed(), ContentResolved: report.ContentResolved(),
+		CreatedAt: report.CreatedAt().Format(time.RFC3339), UpdatedAt: report.UpdatedAt().Format(time.RFC3339),
+	}
+}
+
+func (h *Handler) authorizeReportCourse(c *gin.Context) (sharedAuth.Principal, int64, bool) {
 	principal, ok := sharedAuth.GetPrincipal(c)
 	if !ok {
 		c.Error(apperr.Unauthorized())
-		return
+		return sharedAuth.Principal{}, 0, false
 	}
 	courseID, err := strconv.ParseInt(c.Param("courseId"), 10, 64)
 	if err != nil || courseID <= 0 {
 		c.Error(apperr.Validation("Course ID must be a valid positive integer"))
-		return
+		return sharedAuth.Principal{}, 0, false
 	}
 	if principal.CourseID > 0 && principal.CourseID != courseID {
 		c.Error(apperr.New(apperr.CodeNotFound, "Course not found"))
-		return
+		return sharedAuth.Principal{}, 0, false
 	}
 	canRead, err := h.courseContentAuthorizer.CanReadCourseContent(c.Request.Context(), principal, courseID)
 	if err != nil {
 		c.Error(err)
-		return
+		return sharedAuth.Principal{}, 0, false
 	}
 	if !canRead {
 		c.Error(apperr.Forbidden("User cannot read course content"))
+		return sharedAuth.Principal{}, 0, false
+	}
+	return principal, courseID, true
+}
+
+func (h *Handler) handleGetReportHistory(c *gin.Context) {
+	_, courseID, ok := h.authorizeReportCourse(c)
+	if !ok {
 		return
 	}
-	result, err := h.getLatestReportUseCase.Execute(c.Request.Context(), application.GetLatestReportQuery{CourseID: courseID})
+	reports, err := h.getReportHistoryUseCase.Execute(c.Request.Context(), application.GetReportHistoryQuery{CourseID: courseID})
 	if err != nil {
 		c.Error(err)
 		return
 	}
-	report := result.Report
-	response := reportResponse{
-		ID: report.ID(), CourseID: report.CourseID(), CourseScanID: report.CourseScanID(),
-		ErrorCount: report.ErrorCount(), SuggestionCount: report.SuggestionCount(), FileCount: report.FileCount(),
-		ScannedBy: report.ScannedBy(), ContentFixed: report.ContentFixed(), ContentResolved: report.ContentResolved(),
-		CreatedAt: report.CreatedAt().Format(time.RFC3339), UpdatedAt: report.UpdatedAt().Format(time.RFC3339),
+	responses := make([]reportResponse, 0, len(reports))
+	for _, report := range reports {
+		responses = append(responses, serializeReport(report))
 	}
-	htmlIssues := make([]htmlIssueResponse, 0, len(result.HTMLIssues))
-	for _, issue := range result.HTMLIssues {
-		item := htmlIssueResponse{
-			ID: issue.ID(), ContentItemID: issue.ContentItemID(), ScanRuleID: issue.ScanRule().String(),
-			ContentXPath: issue.ContentXPath(), Status: issue.Status().String(), Severity: issue.Severity().String(),
-			Details: issue.Details(), FixedBy: issue.FixedBy(),
-		}
-		if !issue.FixedAt().IsZero() {
-			item.FixedAt = issue.FixedAt().Format(time.RFC3339)
-		}
-		htmlIssues = append(htmlIssues, item)
-	}
-	fileIssues := make([]fileIssueResponse, 0, len(result.FileIssues))
-	for _, issue := range result.FileIssues {
-		item := fileIssueResponse{ID: issue.ID(), FileID: issue.FileID(), IsReviewed: issue.IsReviewed()}
-		if issue.IsReviewed() {
-			item.ReviewerID, _ = issue.ReviewerID()
-			reviewedOn, _ := issue.ReviewedOn()
-			item.ReviewedOn = reviewedOn.Format(time.RFC3339)
-		}
-		fileIssues = append(fileIssues, item)
-	}
-	c.JSON(http.StatusOK, map[string]any{
-		"report": response, "htmlIssues": htmlIssues, "fileIssues": fileIssues,
-		"issueDataFreshness": "current",
-	})
+	c.JSON(http.StatusOK, gin.H{"reports": responses})
 }
 
 func (h *Handler) handleScanCourse(c *gin.Context) {

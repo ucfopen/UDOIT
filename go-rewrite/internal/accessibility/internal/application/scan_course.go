@@ -153,8 +153,19 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 	if err != nil {
 		return nil, err
 	}
+	scanRules := make(map[string]int)
+	for _, issue := range issues {
+		if issue.Status() == domain.IssueStatusActive {
+			scanRules[issue.ScanRule().String()]++
+		}
+	}
+	scannerVersion := ""
+	if versioned, ok := u.scanner.(interface{ Version() string }); ok {
+		scannerVersion = versioned.Version()
+	}
 	if err := u.reportCreator.Execute(ctx, CreateReportCommand{
 		UserID: principal.AgentID, CourseID: courseID, CourseScanID: scan.ID(),
+		ItemsScanned: len(scanItems), ScanRules: scanRules, ScannerVersion: scannerVersion,
 	}); err != nil {
 		return nil, err
 	}

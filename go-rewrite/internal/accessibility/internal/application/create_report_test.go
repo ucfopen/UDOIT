@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -22,15 +23,22 @@ func (r reportIssueRepository) GetByID(context.Context, int64) (*domain.HTMLIssu
 }
 func (r reportIssueRepository) Update(context.Context, *domain.HTMLIssue) error { return nil }
 
-type reportWriter struct{ report *domain.Report }
+type reportWriter struct {
+	report     *domain.Report
+	failCreate bool
+}
+
+var errReportCreate = errors.New("report create failed")
 
 func (r *reportWriter) Create(_ context.Context, report *domain.Report) (*domain.Report, error) {
+	if r.failCreate {
+		return nil, errReportCreate
+	}
 	r.report = report
 	return report, nil
 }
-
-func (r *reportWriter) GetLatestCompletedByCourseID(context.Context, int64) (*domain.Report, error) {
-	return r.report, nil
+func (r *reportWriter) GetHistoryByCourseID(context.Context, int64) ([]*domain.Report, error) {
+	return nil, nil
 }
 
 type reportFileIssueRepository struct{ issues []*domain.FileIssue }
@@ -59,5 +67,20 @@ func TestCreateReportLinksReportToPersistedCourseScan(t *testing.T) {
 	}
 	if reports.report == nil || reports.report.CourseScanID() != 123 || reports.report.CourseID() != 42 || reports.report.FileCount() != 1 {
 		t.Fatalf("persisted report was not linked to scan and course: %+v", reports.report)
+	}
+	if reports.report.FilesTotal() != 1 || reports.report.FilesReviewed() != 0 || reports.report.FilesPendingReview() != 1 {
+		t.Fatalf("unexpected file review totals: total=%d reviewed=%d pending=%d", reports.report.FilesTotal(), reports.report.FilesReviewed(), reports.report.FilesPendingReview())
+	}
+}
+
+func TestCreateReportReturnsRepositoryFailureWithoutPublishingReport(t *testing.T) {
+	reports := &reportWriter{failCreate: true}
+	useCase := NewCreateReportUseCase(reports, reportIssueRepository{}, reportFileIssueRepository{})
+	err := useCase.Execute(context.Background(), CreateReportCommand{CourseID: 42, CourseScanID: 123})
+	if !errors.Is(err, errReportCreate) {
+		t.Fatalf("Execute error = %v, want report persistence error", err)
+	}
+	if reports.report != nil {
+		t.Fatal("report was retained after persistence failure")
 	}
 }
