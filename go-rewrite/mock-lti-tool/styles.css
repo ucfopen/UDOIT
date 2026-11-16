@@ -124,6 +124,21 @@ body {
   word-break: break-word;
 }
 
+#latest-report-panel h3 {
+  margin: 18px 0 6px;
+  font-size: 0.96rem;
+}
+
+.report-issue-list {
+  margin: 0;
+  padding-left: 22px;
+  color: var(--muted);
+}
+
+.report-issue-list li + li {
+  margin-top: 6px;
+}
+
 input,
 select,
 button {

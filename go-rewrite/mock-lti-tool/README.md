@@ -10,6 +10,7 @@ It is designed to run on the same origin as the Go API so browser cookies (`AUTH
 - Keep a usable UI available even when launch is only partially implemented.
 - Smoke test key authenticated APIs after launch.
 - Load the authenticated dashboard bootstrap at `/go/api/dashboard/bootstrap`.
+- Load the latest completed course report at `/go/accessibility/courses/:courseId/reports/latest`.
 - Inspect backend responses quickly while iterating on rewrite behavior.
 
 ## What this tool is not

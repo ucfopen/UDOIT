@@ -10,6 +10,11 @@ const prefsForm = document.getElementById("prefs-form");
 const checkAuthBtn = document.getElementById("check-auth");
 const loadDashboardBootstrapBtn = document.getElementById("load-dashboard-bootstrap");
 const dashboardBootstrapStatusEl = document.getElementById("dashboard-bootstrap-status");
+const refreshLatestReportBtn = document.getElementById("refresh-latest-report");
+const latestReportStatusEl = document.getElementById("latest-report-status");
+const latestReportSummaryEl = document.getElementById("latest-report-summary");
+const latestReportHTMLIssuesEl = document.getElementById("latest-report-html-issues");
+const latestReportFileIssuesEl = document.getElementById("latest-report-file-issues");
 const scanCourseBtn = document.getElementById("scan-course");
 const helloFilesBtn = document.getElementById("hello-files");
 const deleteFileBtn = document.getElementById("delete-file");
@@ -48,6 +53,7 @@ let htmlIssues = [];
 let selectedHtmlIssueIndex = -1;
 let issueHTMLRequestID = 0;
 let activeScanCourseID = null;
+let launchedCourseID = null;
 let uploadState = {
   sessionID: "",
   instruction: null,
@@ -97,10 +103,23 @@ loadDashboardBootstrapBtn.addEventListener("click", async () => {
       }
       dashboardBootstrapStatusEl.textContent = "Bootstrap loaded";
       dashboardBootstrapStatusEl.classList.remove("error");
-      if (payload.course?.id) courseIDInput.value = String(payload.course.id);
+      if (payload.course?.id) {
+        launchedCourseID = Number(payload.course.id);
+        courseIDInput.value = String(launchedCourseID);
+        await loadLatestReport(launchedCourseID);
+      }
       if (payload.user?.id) prefsForm.elements.userId.value = String(payload.user.id);
     },
   });
+});
+
+refreshLatestReportBtn.addEventListener("click", async () => {
+  const courseID = launchedCourseID || Number(courseIDInput.value || 0);
+  if (!courseID) {
+    setLatestReportStatus("Load dashboard bootstrap or enter a course ID first.", true);
+    return;
+  }
+  await loadLatestReport(courseID);
 });
 
 prefsForm.addEventListener("submit", async (event) => {
@@ -167,11 +186,13 @@ scanCourseBtn.addEventListener("click", async () => {
       selectedHtmlIssueIndex = -1;
       renderHTMLIssueSelection();
       setIssuePanelStatus("Scan complete. No HTML issues found.");
+      await loadLatestReport(courseID);
       return;
     }
     selectedHtmlIssueIndex = 0;
     renderHTMLIssueSelection();
     await loadSelectedIssueHTML();
+    await loadLatestReport(courseID);
   } catch (error) {
     scanProgressEl.textContent = "Scan failed.";
     setIssuePanelStatus(error instanceof Error ? error.message : String(error), true);
@@ -205,6 +226,82 @@ function connectRealtimeEvents() {
       console.error("Invalid scan progress event", error);
     }
   });
+}
+
+async function loadLatestReport(courseID) {
+  setLatestReportStatus("Loading latest report...");
+  refreshLatestReportBtn.disabled = true;
+  latestReportSummaryEl.replaceChildren();
+  latestReportHTMLIssuesEl.replaceChildren();
+  latestReportFileIssuesEl.replaceChildren();
+  try {
+    const response = await requestJSON(`/go/accessibility/courses/${courseID}/reports/latest`);
+    if (!response.ok) {
+      const message = response.payload?.error?.message;
+      if (response.status === 404) {
+        setLatestReportStatus("No completed report found for this course.");
+        return;
+      }
+      throw new Error(message || `Report request failed (${response.status})`);
+    }
+    const { report, htmlIssues = [], fileIssues = [], issueDataFreshness } = response.payload || {};
+    if (!report) throw new Error("The report response did not contain a report.");
+
+    const summary = [
+      ["Report ID", report.id],
+      ["Scan ID", report.courseScanId],
+      ["Scanned at", report.createdAt],
+      ["Errors", report.errorCount],
+      ["Suggestions", report.suggestionCount],
+      ["File issues", report.fileCount],
+      ["Fixed", report.contentFixed],
+      ["Resolved", report.contentResolved],
+      ["Issue data", issueDataFreshness === "current" ? "Current state" : "As reported"],
+    ];
+    for (const [label, value] of summary) addReportDetail(latestReportSummaryEl, label, value);
+
+    renderReportIssues(latestReportHTMLIssuesEl, htmlIssues, (issue) =>
+      `#${issue.id} · ${issue.scanRuleId} · ${issue.severity} · ${issue.status} · content ${issue.contentItemId} · ${issue.contentXPath}`,
+      "No current HTML issues.",
+    );
+    renderReportIssues(latestReportFileIssuesEl, fileIssues, (issue) =>
+      `#${issue.id} · file ${issue.fileId} · ${issue.isReviewed ? `reviewed by ${issue.reviewerId || "user"}` : "not reviewed"}`,
+      "No current file issues.",
+    );
+    setLatestReportStatus("Latest report loaded.");
+  } catch (error) {
+    setLatestReportStatus(error instanceof Error ? error.message : String(error), true);
+  } finally {
+    refreshLatestReportBtn.disabled = false;
+  }
+}
+
+function renderReportIssues(list, issues, describeIssue, emptyMessage) {
+  list.replaceChildren();
+  if (!Array.isArray(issues) || issues.length === 0) {
+    const item = document.createElement("li");
+    item.textContent = emptyMessage;
+    list.appendChild(item);
+    return;
+  }
+  for (const issue of issues) {
+    const item = document.createElement("li");
+    item.textContent = describeIssue(issue);
+    list.appendChild(item);
+  }
+}
+
+function addReportDetail(list, label, value) {
+  const term = document.createElement("dt");
+  term.textContent = label;
+  const description = document.createElement("dd");
+  description.textContent = value == null || value === "" ? "—" : String(value);
+  list.append(term, description);
+}
+
+function setLatestReportStatus(message, isError = false) {
+  latestReportStatusEl.textContent = message;
+  latestReportStatusEl.classList.toggle("error", isError);
 }
 
 previousHtmlIssueBtn.addEventListener("click", async () => {
