@@ -6,15 +6,17 @@ type Session struct {
 	id        string
 	userId    int64
 	tenantID  int64
+	courseID  int64
 	createdAt time.Time
 	expiresAt time.Time
 }
 
-func NewSession(id string, userId int64, tenantID int64, createdAt time.Time, expiresAt time.Time) Session {
+func NewSession(id string, userId int64, tenantID int64, courseID int64, createdAt time.Time, expiresAt time.Time) Session {
 	return Session{
 		id:        id,
 		userId:    userId,
 		tenantID:  tenantID,
+		courseID:  courseID,
 		createdAt: createdAt,
 		expiresAt: expiresAt,
 	}
@@ -26,6 +28,10 @@ func (s Session) UserID() int64 {
 
 func (s Session) TenantID() int64 {
 	return s.tenantID
+}
+
+func (s Session) CourseID() int64 {
+	return s.courseID
 }
 
 func (s Session) IsExpired() bool {

@@ -18,7 +18,7 @@ func TestGetPrincipalFromSession_Success(t *testing.T) {
 	createdAt := time.Now()
 	expiresAt := createdAt.Add(10 * time.Minute)
 
-	_, err := sessionRepo.Create(context.Background(), domain.NewSession("session-1", 7, 9, createdAt, expiresAt))
+	_, err := sessionRepo.Create(context.Background(), domain.NewSession("session-1", 7, 9, 42, createdAt, expiresAt))
 	require.NoError(t, err)
 
 	uc := NewGetPrincipalFromSessionUseCase(sessionRepo)
@@ -27,6 +27,7 @@ func TestGetPrincipalFromSession_Success(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(7), principal.AgentID)
 	require.Equal(t, int64(9), principal.TenantID)
+	require.Equal(t, int64(42), principal.CourseID)
 }
 
 func TestGetPrincipalFromSession_MissingSessionIsUnauthorized(t *testing.T) {

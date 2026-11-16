@@ -14,7 +14,7 @@ import (
 )
 
 type SessionCreator interface {
-	CreateSession(ctx context.Context, userID int64, tenantID int64) (auth.Session, error)
+	CreateSession(ctx context.Context, userID int64, tenantID int64, courseID int64) (auth.Session, error)
 }
 
 type Handler struct {
@@ -159,7 +159,7 @@ func (h *Handler) handleLaunch(c *gin.Context) {
 		return
 	}
 
-	session, err := h.sessionCreator.CreateSession(c.Request.Context(), result.UserID, result.TenantID)
+	session, err := h.sessionCreator.CreateSession(c.Request.Context(), result.UserID, result.TenantID, result.CourseID)
 	if err != nil {
 		c.Error(err)
 		return

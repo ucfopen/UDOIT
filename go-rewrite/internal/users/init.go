@@ -6,6 +6,7 @@ import (
 	"rewritetest/internal/auth"
 	"rewritetest/internal/users/internal"
 	"rewritetest/internal/users/internal/application"
+	"rewritetest/internal/users/internal/domain"
 	"rewritetest/internal/users/internal/infrastructure"
 
 	"github.com/gin-gonic/gin"
@@ -14,6 +15,7 @@ import (
 type Module struct {
 	handler           *internal.Handler
 	createUserUseCase *application.CreateUserUseCase
+	userRepository    domain.UserRepository
 	authenticator     auth.Authenticator
 }
 
@@ -26,6 +28,7 @@ func New(db *sql.DB, i18nService application.I18NService, authenticator auth.Aut
 	return &Module{
 		handler:           handler,
 		createUserUseCase: createUserUseCase,
+		userRepository:    userRepository,
 		authenticator:     authenticator,
 	}
 }

@@ -8,6 +8,8 @@ const responseOutputEl = document.getElementById("response-output");
 
 const prefsForm = document.getElementById("prefs-form");
 const checkAuthBtn = document.getElementById("check-auth");
+const loadDashboardBootstrapBtn = document.getElementById("load-dashboard-bootstrap");
+const dashboardBootstrapStatusEl = document.getElementById("dashboard-bootstrap-status");
 const scanCourseBtn = document.getElementById("scan-course");
 const helloFilesBtn = document.getElementById("hello-files");
 const deleteFileBtn = document.getElementById("delete-file");
@@ -78,6 +80,25 @@ checkAuthBtn.addEventListener("click", async () => {
         authStatusEl.textContent = `Not authenticated (${res.status})`;
         authStatusEl.classList.add("error");
       }
+    },
+  });
+});
+
+loadDashboardBootstrapBtn.addEventListener("click", async () => {
+  await runRequest({
+    label: "Dashboard bootstrap",
+    method: "GET",
+    path: "/go/api/dashboard/bootstrap",
+    onComplete: async (response, payload) => {
+      if (!response.ok) {
+        dashboardBootstrapStatusEl.textContent = `Bootstrap failed (${response.status})`;
+        dashboardBootstrapStatusEl.classList.add("error");
+        return;
+      }
+      dashboardBootstrapStatusEl.textContent = "Bootstrap loaded";
+      dashboardBootstrapStatusEl.classList.remove("error");
+      if (payload.course?.id) courseIDInput.value = String(payload.course.id);
+      if (payload.user?.id) prefsForm.elements.userId.value = String(payload.user.id);
     },
   });
 });
@@ -410,6 +431,12 @@ async function runRequest(config) {
     const elapsedMS = Math.round(performance.now() - startedAt);
     const text = await response.text();
     const pretty = tryPrettyJSON(text);
+    let payload;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = null;
+    }
 
     responseOutputEl.textContent = [
       `${response.status} ${response.statusText}`,
@@ -419,7 +446,7 @@ async function runRequest(config) {
     ].join("\n");
 
     if (typeof onComplete === "function") {
-      onComplete(response);
+      onComplete(response, payload);
     }
   } catch (error) {
     renderError(`Request failed: ${error instanceof Error ? error.message : String(error)}`);

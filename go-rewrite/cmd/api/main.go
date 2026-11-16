@@ -13,6 +13,7 @@ import (
 
 	"rewritetest/internal/accessibility"
 	"rewritetest/internal/auth"
+	"rewritetest/internal/dashboard"
 	"rewritetest/internal/i18n"
 	"rewritetest/internal/lms"
 	"rewritetest/internal/lti"
@@ -82,10 +83,13 @@ func main() {
 		authModule,
 	)
 	tenantsModule := tenants.New(db, lmsModule)
+	dashboardModule := dashboard.New(usersModule, lmsModule, tenantsModule, i18nModule, authModule,
+		os.Getenv("GO_BASE_URL"), os.Getenv("VERSION_NUMBER"), os.Getenv("BACKGROUND_COLOR"), os.Getenv("TEXT_COLOR"))
 	ltiModule := lti.New(client, db, usersModule, authModule, lmsModule, lmsModule, tenantsModule, lmsModule, os.Getenv("GO_BASE_URL"))
 
 	// Register routes
 	usersModule.RegisterRoutes(router.Group("/users"))
+	dashboardModule.RegisterRoutes(router.Group("/api/dashboard"))
 	realtimeModule.RegisterRoutes(router.Group("/"))
 	ltiModule.RegisterRoutes(router.Group("/lti"))
 	lmsModule.RegisterRoutes(router.Group("/lms"))

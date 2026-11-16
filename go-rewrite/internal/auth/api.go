@@ -17,15 +17,17 @@ type Authenticator interface {
 type Session struct {
 	ID        string
 	UserID    int64
+	CourseID  int64
 	ExpiresAt time.Time
 }
 
 var _ Authenticator = (*Module)(nil)
 
-func (m *Module) CreateSession(ctx context.Context, userID int64, tenantID int64) (Session, error) {
+func (m *Module) CreateSession(ctx context.Context, userID int64, tenantID int64, courseID int64) (Session, error) {
 	createSessionCommand := application.CreateSessionCommand{
 		UserID:   userID,
 		TenantID: tenantID,
+		CourseID: courseID,
 		TTL:      m.sessionTTL,
 	}
 
@@ -37,6 +39,7 @@ func (m *Module) CreateSession(ctx context.Context, userID int64, tenantID int64
 	return Session{
 		ID:        sessionResponse.SessionID,
 		UserID:    userID,
+		CourseID:  courseID,
 		ExpiresAt: time.Now().Add(time.Duration(sessionResponse.ExpiresIn) * time.Second),
 	}, nil
 }

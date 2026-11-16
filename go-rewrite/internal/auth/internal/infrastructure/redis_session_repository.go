@@ -31,6 +31,7 @@ func (r *RedisSessionRepository) key(id string) string {
 type SessionStorageDTO struct {
 	UserID    int64     `json:"user_id"`
 	TenantID  int64     `json:"tenant_id"`
+	CourseID  int64     `json:"course_id,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
@@ -80,6 +81,7 @@ func ToSessionStorageDTO(session domain.Session) SessionStorageDTO {
 	return SessionStorageDTO{
 		UserID:    session.UserID(),
 		TenantID:  session.TenantID(),
+		CourseID:  session.CourseID(),
 		CreatedAt: session.CreatedAt(),
 		ExpiresAt: session.ExpiresAt(),
 	}
@@ -90,6 +92,7 @@ func FromSessionStorageDTO(id string, dto SessionStorageDTO) domain.Session {
 		id,
 		dto.UserID,
 		dto.TenantID,
+		dto.CourseID,
 		dto.CreatedAt,
 		dto.ExpiresAt,
 	)

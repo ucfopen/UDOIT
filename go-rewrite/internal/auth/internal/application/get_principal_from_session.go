@@ -34,5 +34,6 @@ func (uc *GetPrincipalFromSessionUseCase) Execute(ctx context.Context, query Get
 	return sharedAuth.Principal{
 		AgentID:  session.UserID(),
 		TenantID: session.TenantID(),
+		CourseID: session.CourseID(),
 	}, nil
 }

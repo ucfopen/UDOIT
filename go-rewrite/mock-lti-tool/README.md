@@ -9,6 +9,7 @@ It is designed to run on the same origin as the Go API so browser cookies (`AUTH
 - Confirm that your LMS can launch into the rewrite using a real LTI flow.
 - Keep a usable UI available even when launch is only partially implemented.
 - Smoke test key authenticated APIs after launch.
+- Load the authenticated dashboard bootstrap at `/go/api/dashboard/bootstrap`.
 - Inspect backend responses quickly while iterating on rewrite behavior.
 
 ## What this tool is not
@@ -41,6 +42,5 @@ When you integrate LMS authz/authn deeply (for example obtaining OAuth/service t
 
 ## Suggested next enhancements
 
-- Add a dedicated endpoint in the rewrite to return the current authenticated principal (`userId`, `tenantId`) for cleaner session checks.
 - Add widgets in this mock tool for LMS-linked actions once launch obtains OAuth/service credentials.
 - Add an explicit launch-debug panel that surfaces claims/session metadata returned by backend debug endpoints.

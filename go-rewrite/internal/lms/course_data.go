@@ -11,6 +11,7 @@ import (
 // Course is the persisted LMS course record used by application modules.
 type Course struct {
 	ID           int64
+	Title        string
 	TenantID     int64
 	ExternalID   string
 	ExternalData map[string]any
@@ -33,6 +34,6 @@ func (m *Service) GetCourse(ctx context.Context, courseID int64) (Course, error)
 		return Course{}, apperr.New(apperr.CodeInternal, "The requested course was not found.")
 	}
 	return Course{
-		ID: course.ID, TenantID: course.TenantID, ExternalID: course.ExternalID, ExternalData: course.ExternalData,
+		ID: course.ID, Title: course.Title, TenantID: course.TenantID, ExternalID: course.ExternalID, ExternalData: course.ExternalData,
 	}, nil
 }

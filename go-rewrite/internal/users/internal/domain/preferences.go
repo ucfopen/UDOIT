@@ -19,12 +19,12 @@ type PreferencesUpdate struct {
 }
 
 type ResolvedPreferences struct {
-	theme        Theme
-	textSpacing  int
-	fontSize     string
-	fontFamily   string
-	alertTimeout int
-	language     string
+	Theme        Theme  `json:"theme"`
+	TextSpacing  int    `json:"textSpacing"`
+	FontSize     string `json:"fontSize"`
+	FontFamily   string `json:"fontFamily"`
+	AlertTimeout int    `json:"alertTimeout"`
+	Language     string `json:"language"`
 }
 
 func (p Preferences) ApplyChanges(input PreferencesUpdate) Preferences {
@@ -59,27 +59,27 @@ func (p Preferences) Resolve(defaults ResolvedPreferences) ResolvedPreferences {
 	result := defaults
 
 	if p.Theme != nil {
-		result.theme = *p.Theme
+		result.Theme = *p.Theme
 	}
 
 	if p.TextSpacing != nil {
-		result.textSpacing = *p.TextSpacing
+		result.TextSpacing = *p.TextSpacing
 	}
 
 	if p.FontSize != nil {
-		result.fontSize = *p.FontSize
+		result.FontSize = *p.FontSize
 	}
 
 	if p.FontFamily != nil {
-		result.fontFamily = *p.FontFamily
+		result.FontFamily = *p.FontFamily
 	}
 
 	if p.AlertTimeout != nil {
-		result.alertTimeout = *p.AlertTimeout
+		result.AlertTimeout = *p.AlertTimeout
 	}
 
 	if p.Language != nil {
-		result.language = *p.Language
+		result.Language = *p.Language
 	}
 
 	return result
