@@ -46,12 +46,6 @@ func (f scanCourseUseCaseFunc) Execute(ctx context.Context, principal auth.Princ
 	return f(ctx, principal, courseID)
 }
 
-type createReportUseCaseFunc func(context.Context, application.CreateReportCommand) error
-
-func (f createReportUseCaseFunc) Execute(ctx context.Context, command application.CreateReportCommand) error {
-	return f(ctx, command)
-}
-
 type courseContentAuthorizerFunc func(context.Context, auth.Principal, int64) (bool, error)
 
 func (f courseContentAuthorizerFunc) CanReadCourseContent(ctx context.Context, principal auth.Principal, courseID int64) (bool, error) {
@@ -76,7 +70,7 @@ func TestFixHTMLIssueRouteSendsHTMLAndReviewsIssue(t *testing.T) {
 		gotHTML = html
 		return nil
 	}))
-	handler := NewHandler(nil, nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil)
+	handler := NewHandler(nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
@@ -106,18 +100,13 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 		domain.RehydrateHTMLIssue(4, 11, "new_rule", "/html/body/img", domain.IssueStatusMarkedAsReviewed, domain.IssueSeverityError, 17, fixedAt, map[string]any{"message": "new"}, fixedAt, fixedAt),
 	}
 	principal := auth.Principal{AgentID: 17, TenantID: 7}
-	var reportCommand application.CreateReportCommand
 	scanUseCase := scanCourseUseCaseFunc(func(_ context.Context, gotPrincipal auth.Principal, courseID int64) ([]*domain.HTMLIssue, error) {
 		if gotPrincipal != principal || courseID != 42 {
 			t.Fatalf("unexpected scan request: principal=%+v courseID=%d", gotPrincipal, courseID)
 		}
 		return issues, nil
 	})
-	reportUseCase := createReportUseCaseFunc(func(_ context.Context, command application.CreateReportCommand) error {
-		reportCommand = command
-		return nil
-	})
-	handler := NewHandler(scanUseCase, reportUseCase, nil, nil, nil, nil, nil, nil, nil, testCourseContentAuthorizer())
+	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, testCourseContentAuthorizer())
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
@@ -143,9 +132,6 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 	if body.Issues[1].ID != 4 || body.Issues[1].FixedBy != principal.AgentID || body.Issues[1].FixedAt != fixedAt.Format(time.RFC3339) {
 		t.Errorf("unexpected reviewed issue response: %+v", body.Issues[1])
 	}
-	if reportCommand.UserID != principal.AgentID || reportCommand.CourseID != 42 {
-		t.Fatalf("unexpected report command: %+v", reportCommand)
-	}
 }
 
 func TestScanCourseRouteChecksLMSReadPermissionBeforeJoiningScan(t *testing.T) {
@@ -163,8 +149,7 @@ func TestScanCourseRouteChecksLMSReadPermissionBeforeJoiningScan(t *testing.T) {
 		scanRuns++
 		return nil, nil
 	})
-	reportUseCase := createReportUseCaseFunc(func(context.Context, application.CreateReportCommand) error { return nil })
-	handler := NewHandler(scanUseCase, reportUseCase, nil, nil, nil, nil, nil, nil, nil, authorizer)
+	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, authorizer)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
@@ -203,7 +188,7 @@ func TestGetHTMLIssueContentRouteReturnsCurrentHTML(t *testing.T) {
 		}
 		return `<main><img src="image.png"></main>`, nil
 	}))
-	handler := NewHandler(nil, nil, nil, nil, getUseCase, nil, nil, nil, nil, nil)
+	handler := NewHandler(nil, nil, nil, getUseCase, nil, nil, nil, nil, nil)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})

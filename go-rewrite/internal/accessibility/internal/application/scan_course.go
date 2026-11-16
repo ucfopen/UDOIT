@@ -22,6 +22,10 @@ type LMSFileReferenceService interface {
 	AddFileReferences(ctx context.Context, principal auth.Principal, request lms.AddFileReferencesRequest) error
 }
 
+type ScanReportCreator interface {
+	Execute(context.Context, CreateReportCommand) error
+}
+
 type ScanCourseUseCase struct {
 	htmlIssueRepository domain.HTMLIssueRepository
 	fileIssueRepository domain.FileIssueRepository
@@ -29,6 +33,7 @@ type ScanCourseUseCase struct {
 	lmsFileReferences   LMSFileReferenceService
 	scanner             domain.Scanner
 	scanRepository      domain.CourseScanRepository
+	reportCreator       ScanReportCreator
 }
 
 func NewScanCourseUseCase(
@@ -38,6 +43,7 @@ func NewScanCourseUseCase(
 	lmsFileReferences LMSFileReferenceService,
 	scanner domain.Scanner,
 	scanRepository domain.CourseScanRepository,
+	reportCreator ScanReportCreator,
 ) *ScanCourseUseCase {
 	return &ScanCourseUseCase{
 		htmlIssueRepository: htmlIssueRepository,
@@ -46,6 +52,7 @@ func NewScanCourseUseCase(
 		lmsFileReferences:   lmsFileReferences,
 		scanner:             scanner,
 		scanRepository:      scanRepository,
+		reportCreator:       reportCreator,
 	}
 }
 
@@ -144,6 +151,11 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 	}
 	issues, err := u.htmlIssueRepository.GetByCourseID(ctx, courseID)
 	if err != nil {
+		return nil, err
+	}
+	if err := u.reportCreator.Execute(ctx, CreateReportCommand{
+		UserID: principal.AgentID, CourseID: courseID, CourseScanID: scan.ID(),
+	}); err != nil {
 		return nil, err
 	}
 	scan.Complete(time.Now())

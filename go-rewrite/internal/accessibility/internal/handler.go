@@ -22,9 +22,6 @@ type Handler struct {
 	scanCourseUseCase interface {
 		Execute(context.Context, sharedAuth.Principal, int64) ([]*domain.HTMLIssue, error)
 	}
-	createReportUseCase interface {
-		Execute(context.Context, application.CreateReportCommand) error
-	}
 	markHtmlAsReviewedUseCase      *application.MarkHtmlAsReviewedUseCase
 	fixHTMLIssueUseCase            *application.FixHTMLIssueUseCase
 	getHTMLIssueContentUseCase     *application.GetHTMLIssueContentUseCase
@@ -45,9 +42,6 @@ func NewHandler(
 	scanCourseUseCase interface {
 		Execute(context.Context, sharedAuth.Principal, int64) ([]*domain.HTMLIssue, error)
 	},
-	createReportUseCase interface {
-		Execute(context.Context, application.CreateReportCommand) error
-	},
 	markHtmlAsReviewedUseCase *application.MarkHtmlAsReviewedUseCase,
 	fixHTMLIssueUseCase *application.FixHTMLIssueUseCase,
 	getHTMLIssueContentUseCase *application.GetHTMLIssueContentUseCase,
@@ -61,7 +55,6 @@ func NewHandler(
 ) *Handler {
 	handler := &Handler{
 		scanCourseUseCase:              scanCourseUseCase,
-		createReportUseCase:            createReportUseCase,
 		markHtmlAsReviewedUseCase:      markHtmlAsReviewedUseCase,
 		fixHTMLIssueUseCase:            fixHTMLIssueUseCase,
 		getHTMLIssueContentUseCase:     getHTMLIssueContentUseCase,
@@ -328,8 +321,7 @@ func (h *Handler) handleScanCourse(c *gin.Context) {
 		if scanErr != nil {
 			return nil, scanErr
 		}
-		reportErr := h.createReportUseCase.Execute(scanCtx, application.CreateReportCommand{UserID: principal.AgentID, CourseID: courseID})
-		return result, reportErr
+		return result, nil
 	}, func(stage string) {
 		payload, marshalErr := json.Marshal(map[string]any{"courseId": courseID, "stage": stage})
 		if marshalErr == nil && h.scanPublisher != nil {

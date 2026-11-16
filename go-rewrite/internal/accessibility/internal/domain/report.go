@@ -5,6 +5,7 @@ import "time"
 type Report struct {
 	id              int64
 	courseID        int64
+	courseScanID    int64
 	errorCount      int
 	suggestionCount int
 	fileCount       int
@@ -17,6 +18,7 @@ type Report struct {
 
 func NewReport(
 	courseID int64,
+	courseScanID int64,
 	errorCount int,
 	suggestionCount int,
 	fileCount int,
@@ -26,6 +28,7 @@ func NewReport(
 ) *Report {
 	return &Report{
 		courseID:        courseID,
+		courseScanID:    courseScanID,
 		errorCount:      errorCount,
 		suggestionCount: suggestionCount,
 		fileCount:       fileCount,
@@ -40,6 +43,7 @@ func NewReport(
 func RehydrateReport(
 	id int64,
 	courseID int64,
+	courseScanID int64,
 	errorCount int,
 	suggestionCount int,
 	fileCount int,
@@ -50,6 +54,7 @@ func RehydrateReport(
 	return &Report{
 		id:              id,
 		courseID:        courseID,
+		courseScanID:    courseScanID,
 		errorCount:      errorCount,
 		suggestionCount: suggestionCount,
 		fileCount:       fileCount,
@@ -62,6 +67,7 @@ func RehydrateReport(
 func RehydratePersistedReport(
 	id int64,
 	courseID int64,
+	courseScanID int64,
 	errorCount int,
 	suggestionCount int,
 	fileCount int,
@@ -74,6 +80,7 @@ func RehydratePersistedReport(
 	return &Report{
 		id:              id,
 		courseID:        courseID,
+		courseScanID:    courseScanID,
 		errorCount:      errorCount,
 		suggestionCount: suggestionCount,
 		fileCount:       fileCount,
@@ -91,6 +98,10 @@ func (r *Report) ID() int64 {
 
 func (r *Report) CourseID() int64 {
 	return r.courseID
+}
+
+func (r *Report) CourseScanID() int64 {
+	return r.courseScanID
 }
 
 func (r *Report) ErrorCount() int {

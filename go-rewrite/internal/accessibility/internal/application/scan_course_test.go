@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -38,15 +39,23 @@ func (scanCourseFileIssueRepository) GetByID(context.Context, int64) (*domain.Fi
 }
 func (scanCourseFileIssueRepository) Update(context.Context, *domain.FileIssue) error { return nil }
 
-type scanCourseRepository struct{}
+type scanCourseRepository struct {
+	complete func(*domain.CourseScan) error
+}
 
 func (scanCourseRepository) LastCompletedAt(context.Context, int64) (time.Time, error) {
 	return time.Time{}, nil
 }
 func (scanCourseRepository) Start(_ context.Context, scan *domain.CourseScan) (*domain.CourseScan, error) {
+	scan.SetID(123)
 	return scan, nil
 }
-func (scanCourseRepository) Complete(context.Context, *domain.CourseScan) error { return nil }
+func (r scanCourseRepository) Complete(_ context.Context, scan *domain.CourseScan) error {
+	if r.complete != nil {
+		return r.complete(scan)
+	}
+	return nil
+}
 
 func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 	oldIssue := domain.RehydrateHTMLIssue(3, 10, "old_rule", "/html/body/p", domain.IssueStatusActive, domain.IssueSeveritySuggestion, 0, time.Time{}, map[string]any{"message": "existing"}, time.Now(), time.Now())
@@ -77,6 +86,12 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 			}}}, nil
 		}),
 		scanCourseRepository{},
+		scanCourseReportCreatorFunc(func(_ context.Context, command CreateReportCommand) error {
+			if command.CourseScanID != 123 || command.CourseID != 42 || command.UserID != 17 {
+				t.Fatalf("unexpected report command: %+v", command)
+			}
+			return nil
+		}),
 	)
 
 	var stages []string
@@ -98,4 +113,48 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 			t.Fatalf("unexpected progress stages: %v", stages)
 		}
 	}
+}
+
+func TestScanCourseDoesNotCompleteWhenReportCreationFails(t *testing.T) {
+	reportErr := errors.New("report storage failed")
+	completed := false
+	issueRepository := &infrastructure.MockHTMLIssueRepository{
+		DeleteByIDsFunc: func(context.Context, []int64) error { return nil },
+		CreateManyFunc:  func(context.Context, []*domain.HTMLIssue) ([]*domain.HTMLIssue, error) { return nil, nil },
+		GetByCourseFunc: func(context.Context, int64) ([]*domain.HTMLIssue, error) { return nil, nil },
+	}
+	useCase := NewScanCourseUseCase(
+		issueRepository,
+		scanCourseFileIssueRepository{},
+		scanCourseDataServiceFunc(func(context.Context, auth.Principal, int64, time.Time) (lms.CourseSynchronization, error) {
+			return lms.CourseSynchronization{}, nil
+		}),
+		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, lms.AddFileReferencesRequest) error { return nil }),
+		scanCourseScannerFunc(func(context.Context, []domain.ScanItem) (domain.ScanContentResult, error) {
+			return domain.ScanContentResult{}, nil
+		}),
+		scanCourseRepository{complete: func(*domain.CourseScan) error {
+			completed = true
+			return nil
+		}},
+		scanCourseReportCreatorFunc(func(_ context.Context, command CreateReportCommand) error {
+			if command.CourseScanID != 123 {
+				t.Fatalf("report was not linked to persisted scan: %+v", command)
+			}
+			return reportErr
+		}),
+	)
+
+	if _, err := useCase.Execute(context.Background(), auth.Principal{AgentID: 17}, 42); !errors.Is(err, reportErr) {
+		t.Fatalf("Execute error = %v, want report error", err)
+	}
+	if completed {
+		t.Fatal("scan was marked complete after report creation failed")
+	}
+}
+
+type scanCourseReportCreatorFunc func(context.Context, CreateReportCommand) error
+
+func (f scanCourseReportCreatorFunc) Execute(ctx context.Context, command CreateReportCommand) error {
+	return f(ctx, command)
 }

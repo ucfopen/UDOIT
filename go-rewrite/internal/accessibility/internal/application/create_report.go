@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"rewritetest/internal/accessibility/internal/domain"
+	"rewritetest/internal/shared/apperr"
 )
 
 type CreateReportUseCase struct {
@@ -19,12 +20,16 @@ func NewCreateReportUseCase(reportRepository domain.ReportRepository, issueRepos
 }
 
 type CreateReportCommand struct {
-	UserID   int64
-	CourseID int64
+	UserID       int64
+	CourseID     int64
+	CourseScanID int64
 }
 
 func (u *CreateReportUseCase) Execute(ctx context.Context, cmd CreateReportCommand) error {
 	// TODO: add user-based authoriza\ion
+	if cmd.CourseScanID <= 0 {
+		return apperr.Validation("A persisted course scan ID is required to create a report")
+	}
 
 	issues, err := u.issueRepository.GetByCourseID(ctx, cmd.CourseID)
 	if err != nil {
@@ -50,6 +55,7 @@ func (u *CreateReportUseCase) Execute(ctx context.Context, cmd CreateReportComma
 
 	report := domain.NewReport(
 		cmd.CourseID,
+		cmd.CourseScanID,
 		errorCount,
 		suggestionCount,
 		fileCount,

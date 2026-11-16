@@ -1,7 +1,8 @@
 -- name: CreateReport :execresult
-INSERT INTO report (course_id, error_count, suggestion_count, file_count, scanned_by, content_fixed, content_resolved)
+INSERT INTO report (course_id, course_scan_id, error_count, suggestion_count, file_count, scanned_by, content_fixed, content_resolved)
 VALUES (
   sqlc.arg(course_id),
+  sqlc.arg(course_scan_id),
   sqlc.arg(error_count),
   sqlc.arg(suggestion_count),
   sqlc.arg(file_count),
@@ -11,7 +12,7 @@ VALUES (
  );
 
 -- name: GetReportByID :one
-SELECT id, course_id, error_count, suggestion_count, file_count, scanned_by, content_fixed, content_resolved, created_at, updated_at
+SELECT id, course_id, course_scan_id, error_count, suggestion_count, file_count, scanned_by, content_fixed, content_resolved, created_at, updated_at
 FROM report
 WHERE id = sqlc.arg(id)
 LIMIT 1;
