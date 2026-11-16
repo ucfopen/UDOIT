@@ -11,7 +11,9 @@ import (
 
 type reportIssueRepository struct{ issues []*domain.HTMLIssue }
 
-func (r reportIssueRepository) DeleteByContentItemIDs(context.Context, []int64) error { return nil }
+func (r reportIssueRepository) DeleteActiveByContentItemIDs(context.Context, []int64) error {
+	return nil
+}
 func (r reportIssueRepository) CreateMany(context.Context, []*domain.HTMLIssue) ([]*domain.HTMLIssue, error) {
 	return nil, nil
 }

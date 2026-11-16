@@ -7,18 +7,18 @@ import (
 )
 
 type MockHTMLIssueRepository struct {
-	GetByIDFunc     func(ctx context.Context, id int64) (*domain.HTMLIssue, error)
-	UpdateFunc      func(ctx context.Context, issue *domain.HTMLIssue) error
-	GetByCourseFunc func(ctx context.Context, courseID int64) ([]*domain.HTMLIssue, error)
-	CreateManyFunc  func(ctx context.Context, issues []*domain.HTMLIssue) ([]*domain.HTMLIssue, error)
-	DeleteByIDsFunc func(ctx context.Context, contentItemIDs []int64) error
+	GetByIDFunc           func(ctx context.Context, id int64) (*domain.HTMLIssue, error)
+	UpdateFunc            func(ctx context.Context, issue *domain.HTMLIssue) error
+	GetByCourseFunc       func(ctx context.Context, courseID int64) ([]*domain.HTMLIssue, error)
+	CreateManyFunc        func(ctx context.Context, issues []*domain.HTMLIssue) ([]*domain.HTMLIssue, error)
+	DeleteActiveByIDsFunc func(ctx context.Context, contentItemIDs []int64) error
 }
 
-func (m *MockHTMLIssueRepository) DeleteByContentItemIDs(ctx context.Context, ids []int64) error {
-	if m.DeleteByIDsFunc != nil {
-		return m.DeleteByIDsFunc(ctx, ids)
+func (m *MockHTMLIssueRepository) DeleteActiveByContentItemIDs(ctx context.Context, ids []int64) error {
+	if m.DeleteActiveByIDsFunc != nil {
+		return m.DeleteActiveByIDsFunc(ctx, ids)
 	}
-	panic("DeleteByIDsFunc not implemented")
+	panic("DeleteActiveByIDsFunc not implemented")
 }
 
 func (m *MockHTMLIssueRepository) CreateMany(ctx context.Context, issues []*domain.HTMLIssue) ([]*domain.HTMLIssue, error) {

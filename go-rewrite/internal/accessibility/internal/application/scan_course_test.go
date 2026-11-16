@@ -63,8 +63,14 @@ func (r scanCourseRepository) Complete(_ context.Context, scan *domain.CourseSca
 func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 	oldIssue := domain.RehydrateHTMLIssue(3, 10, "old_rule", "/html/body/p", domain.IssueStatusActive, domain.IssueSeveritySuggestion, 0, time.Time{}, map[string]any{"message": "existing"}, time.Now(), time.Now())
 	newIssue := domain.RehydrateHTMLIssue(4, 11, "new_rule", "/html/body/img", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, map[string]any{"message": "new"}, time.Now(), time.Now())
+	fixedIssue := domain.RehydrateHTMLIssue(5, 11, "fixed_rule", "/html/body/a", domain.IssueStatusFixed, domain.IssueSeverityError, 17, time.Now(), map[string]any{"message": "fixed"}, time.Now(), time.Now())
+	reviewedIssue := domain.RehydrateHTMLIssue(6, 11, "reviewed_rule", "/html/body/p", domain.IssueStatusMarkedAsReviewed, domain.IssueSeveritySuggestion, 17, time.Now(), map[string]any{"message": "reviewed"}, time.Now(), time.Now())
+	var deletedContentIDs []int64
 	repository := &infrastructure.MockHTMLIssueRepository{
-		DeleteByIDsFunc: func(context.Context, []int64) error { return nil },
+		DeleteActiveByIDsFunc: func(_ context.Context, contentItemIDs []int64) error {
+			deletedContentIDs = append(deletedContentIDs, contentItemIDs...)
+			return nil
+		},
 		CreateManyFunc: func(context.Context, []*domain.HTMLIssue) ([]*domain.HTMLIssue, error) {
 			return []*domain.HTMLIssue{newIssue}, nil
 		},
@@ -72,7 +78,7 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 			if courseID != 42 {
 				t.Fatalf("unexpected course ID: %d", courseID)
 			}
-			return []*domain.HTMLIssue{oldIssue, newIssue}, nil
+			return []*domain.HTMLIssue{oldIssue, newIssue, fixedIssue, reviewedIssue}, nil
 		},
 	}
 	useCase := NewScanCourseUseCase(
@@ -104,8 +110,11 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute returned error: %v", err)
 	}
-	if len(issues) != 2 || issues[0] != oldIssue || issues[1] != newIssue {
-		t.Fatalf("expected existing and newly scanned issues, got %+v", issues)
+	if len(deletedContentIDs) != 1 || deletedContentIDs[0] != 11 {
+		t.Fatalf("active issues deleted for content item IDs %v, want [11]", deletedContentIDs)
+	}
+	if len(issues) != 4 || issues[0] != oldIssue || issues[1] != newIssue || issues[2] != fixedIssue || issues[3] != reviewedIssue {
+		t.Fatalf("expected active, newly scanned, fixed, and reviewed issues in scan state, got %+v", issues)
 	}
 	wantStages := []string{"synchronizing", "scanning", "saving"}
 	if len(stages) != len(wantStages) {
@@ -122,9 +131,9 @@ func TestScanCourseDoesNotCompleteWhenReportCreationFails(t *testing.T) {
 	reportErr := errors.New("report storage failed")
 	completed := false
 	issueRepository := &infrastructure.MockHTMLIssueRepository{
-		DeleteByIDsFunc: func(context.Context, []int64) error { return nil },
-		CreateManyFunc:  func(context.Context, []*domain.HTMLIssue) ([]*domain.HTMLIssue, error) { return nil, nil },
-		GetByCourseFunc: func(context.Context, int64) ([]*domain.HTMLIssue, error) { return nil, nil },
+		DeleteActiveByIDsFunc: func(context.Context, []int64) error { return nil },
+		CreateManyFunc:        func(context.Context, []*domain.HTMLIssue) ([]*domain.HTMLIssue, error) { return nil, nil },
+		GetByCourseFunc:       func(context.Context, int64) ([]*domain.HTMLIssue, error) { return nil, nil },
 	}
 	useCase := NewScanCourseUseCase(
 		issueRepository,

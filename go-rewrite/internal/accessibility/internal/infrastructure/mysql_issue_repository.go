@@ -22,7 +22,7 @@ func NewMySQLIssueRepository(db *sql.DB) *MySQLIssueRepository {
 	}
 }
 
-func (r *MySQLIssueRepository) DeleteByContentItemIDs(ctx context.Context, contentItemIDs []int64) error {
+func (r *MySQLIssueRepository) DeleteActiveByContentItemIDs(ctx context.Context, contentItemIDs []int64) error {
 	if len(contentItemIDs) == 0 {
 		return nil
 	}
@@ -39,7 +39,7 @@ func (r *MySQLIssueRepository) DeleteByContentItemIDs(ctx context.Context, conte
 		uintContentItemIDs[i] = uint64(id)
 	}
 
-	return r.queries.DeleteHTMLIssuesByContentItemIDs(ctx, uintContentItemIDs)
+	return r.queries.DeleteActiveHTMLIssuesByContentItemIDs(ctx, uintContentItemIDs)
 }
 
 func (r *MySQLIssueRepository) CreateMany(ctx context.Context, issues []*domain.HTMLIssue) ([]*domain.HTMLIssue, error) {

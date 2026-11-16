@@ -111,7 +111,7 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 	if progress != nil {
 		progress("saving")
 	}
-	if err := u.htmlIssueRepository.DeleteByContentItemIDs(ctx, contentItemIDs); err != nil {
+	if err := u.htmlIssueRepository.DeleteActiveByContentItemIDs(ctx, contentItemIDs); err != nil {
 		return nil, err
 	}
 
