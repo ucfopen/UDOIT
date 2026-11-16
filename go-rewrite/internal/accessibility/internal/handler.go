@@ -85,6 +85,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authenticator auth.Authent
 	rg.POST("/scan/courses/:courseId", h.handleScanCourse)
 	rg.GET("/courses/:courseId/reports", h.handleGetReportHistory)
 	rg.PATCH("/mark-reviewed/issues/:id", h.handleMarkHTMLIssueAsReviewed)
+	rg.PATCH("/unreview/issues/:id", h.handleUnreviewHTMLIssue)
 	rg.POST("/issues/:id/html", h.handleFixHTMLIssue)
 	rg.GET("/issues/:id/html", h.handleGetHTMLIssueContent)
 	rg.PATCH("/mark-file-reviewed/issues/:id", h.handleMarkFileIssueAsReviewed)
@@ -458,6 +459,27 @@ func (h *Handler) handleMarkHTMLIssueAsReviewed(c *gin.Context) {
 	}
 
 	c.Status(200)
+}
+
+func (h *Handler) handleUnreviewHTMLIssue(c *gin.Context) {
+	principal, ok := sharedAuth.GetPrincipal(c)
+	if !ok {
+		c.Error(apperr.Unauthorized())
+		return
+	}
+	issueID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || issueID <= 0 {
+		c.Error(apperr.Validation("Issue ID must be a valid positive integer"))
+		return
+	}
+	if err := h.markHtmlAsReviewedUseCase.Unreview(c.Request.Context(), application.MarkHTMLReviewedCommand{
+		UserID:  principal.AgentID,
+		IssueID: issueID,
+	}); err != nil {
+		c.Error(err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (h *Handler) handleMarkFileIssueAsReviewed(c *gin.Context) {

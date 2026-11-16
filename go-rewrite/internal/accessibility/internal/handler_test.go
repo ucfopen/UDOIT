@@ -98,6 +98,56 @@ func TestFixHTMLIssueRouteSendsHTMLAndMarksIssueFixed(t *testing.T) {
 	}
 }
 
+func TestUnreviewHTMLIssueRouteRestoresIssueToActive(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	reviewedAt := time.Now().Add(-time.Hour)
+	issue := domain.RehydrateHTMLIssue(5, 12, "image_alt", "/html/body/img", domain.IssueStatusMarkedAsReviewed, domain.IssueSeverityError, 17, reviewedAt, nil, reviewedAt, reviewedAt)
+	var updated *domain.HTMLIssue
+	repo := &infrastructure.MockHTMLIssueRepository{
+		GetByIDFunc: func(context.Context, int64) (*domain.HTMLIssue, error) { return issue, nil },
+		UpdateFunc:  func(_ context.Context, got *domain.HTMLIssue) error { updated = got; return nil },
+	}
+	markReviewedUseCase := application.NewHtmlIssueReviewedUseCase(repo)
+	handler := NewHandler(nil, nil, markReviewedUseCase, nil, nil, nil, nil, nil, nil, nil)
+	router := gin.New()
+	router.Use(middleware.ErrorHandler())
+	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: auth.Principal{AgentID: 17, TenantID: 7}})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPatch, "/accessibility/unreview/issues/5", nil))
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("unexpected status %d: %s", response.Code, response.Body.String())
+	}
+	if updated != issue || issue.Status() != domain.IssueStatusActive || issue.FixedBy() != 0 || !issue.FixedAt().IsZero() {
+		t.Fatalf("route did not clear the review state: %+v", issue)
+	}
+}
+
+func TestUnreviewHTMLIssueRouteRejectsFixedIssue(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	fixedAt := time.Now().Add(-time.Hour)
+	issue := domain.RehydrateHTMLIssue(5, 12, "image_alt", "/html/body/img", domain.IssueStatusFixed, domain.IssueSeverityError, 17, fixedAt, nil, fixedAt, fixedAt)
+	updates := 0
+	repo := &infrastructure.MockHTMLIssueRepository{
+		GetByIDFunc: func(context.Context, int64) (*domain.HTMLIssue, error) { return issue, nil },
+		UpdateFunc:  func(context.Context, *domain.HTMLIssue) error { updates++; return nil },
+	}
+	markReviewedUseCase := application.NewHtmlIssueReviewedUseCase(repo)
+	handler := NewHandler(nil, nil, markReviewedUseCase, nil, nil, nil, nil, nil, nil, nil)
+	router := gin.New()
+	router.Use(middleware.ErrorHandler())
+	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: auth.Principal{AgentID: 17, TenantID: 7}})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPatch, "/accessibility/unreview/issues/5", nil))
+	if response.Code != http.StatusConflict {
+		t.Fatalf("unexpected status %d: %s", response.Code, response.Body.String())
+	}
+	if issue.Status() != domain.IssueStatusFixed || updates != 0 {
+		t.Fatalf("fixed issue changed after unreview request: status=%q updates=%d", issue.Status(), updates)
+	}
+}
+
 func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	fixedAt := time.Date(2026, time.November, 9, 12, 0, 0, 0, time.UTC)

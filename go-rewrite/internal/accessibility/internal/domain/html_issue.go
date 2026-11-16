@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"time"
+
+	"rewritetest/internal/shared/apperr"
+)
 
 type HTMLIssue struct {
 	id            int64
@@ -61,17 +65,36 @@ func RehydrateHTMLIssue(
 }
 
 func (i *HTMLIssue) MarkAsReviewed(userID int64) {
+	now := time.Now()
 	i.status = IssueStatusMarkedAsReviewed
 	i.fixedBy = userID
-	i.updatedAt = time.Now()
-	i.fixedAt = time.Now()
+	i.updatedAt = now
+	i.fixedAt = now
 }
 
 func (i *HTMLIssue) MarkAsFixed(userID int64) {
+	now := time.Now()
 	i.status = IssueStatusFixed
 	i.fixedBy = userID
-	i.updatedAt = time.Now()
-	i.fixedAt = time.Now()
+	i.updatedAt = now
+	i.fixedAt = now
+}
+
+func (i *HTMLIssue) Unreview() error {
+	switch i.status {
+	case IssueStatusActive:
+		return nil
+	case IssueStatusFixed:
+		return apperr.New(apperr.CodeConflict, "A fixed issue cannot be unreviewed")
+	case IssueStatusMarkedAsReviewed:
+		i.status = IssueStatusActive
+		i.fixedBy = 0
+		i.fixedAt = time.Time{}
+		i.updatedAt = time.Now()
+		return nil
+	default:
+		return apperr.New(apperr.CodeConflict, "Issue cannot be unreviewed from its current status")
+	}
 }
 
 func (i *HTMLIssue) ID() int64 {
