@@ -17,7 +17,7 @@ func (f htmlContentUpdaterFunc) UpdateContentHTML(ctx context.Context, principal
 	return f(ctx, principal, contentItemID, html)
 }
 
-func TestFixHTMLIssueUploadsHTMLAndMarksReviewer(t *testing.T) {
+func TestFixHTMLIssueUploadsHTMLAndMarksIssueFixed(t *testing.T) {
 	issue := domain.RehydrateHTMLIssue(5, 12, "image_alt", "/html/body/img", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, nil, time.Now(), time.Now())
 	principal := auth.Principal{AgentID: 17, TenantID: 7}
 	pageHTML := `<main><h1>Updated page</h1></main>`
@@ -49,8 +49,8 @@ func TestFixHTMLIssueUploadsHTMLAndMarksReviewer(t *testing.T) {
 	if !uploaded {
 		t.Fatal("expected HTML to be sent to LMS")
 	}
-	if updatedIssue != issue || updatedIssue.Status() != domain.IssueStatusMarkedAsReviewed || updatedIssue.FixedBy() != principal.AgentID || updatedIssue.FixedAt().IsZero() {
-		t.Fatalf("issue was not reviewed by requester: %+v", updatedIssue)
+	if updatedIssue != issue || updatedIssue.Status() != domain.IssueStatusFixed || updatedIssue.FixedBy() != principal.AgentID || updatedIssue.FixedAt().IsZero() {
+		t.Fatalf("issue was not marked fixed by requester: %+v", updatedIssue)
 	}
 }
 

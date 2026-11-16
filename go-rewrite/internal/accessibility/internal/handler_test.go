@@ -62,7 +62,7 @@ func testCourseContentAuthorizer() courseContentAuthorizerFunc {
 	return func(context.Context, auth.Principal, int64) (bool, error) { return true, nil }
 }
 
-func TestFixHTMLIssueRouteSendsHTMLAndReviewsIssue(t *testing.T) {
+func TestFixHTMLIssueRouteSendsHTMLAndMarksIssueFixed(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	issue := domain.RehydrateHTMLIssue(5, 12, "image_alt", "/html/body/img", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, nil, time.Now(), time.Now())
 	principal := auth.Principal{AgentID: 17, TenantID: 7}
@@ -93,8 +93,8 @@ func TestFixHTMLIssueRouteSendsHTMLAndReviewsIssue(t *testing.T) {
 	if gotHTML != pageHTML {
 		t.Fatalf("route sent HTML %q, want %q", gotHTML, pageHTML)
 	}
-	if updatedIssue != issue || updatedIssue.Status() != domain.IssueStatusMarkedAsReviewed || updatedIssue.FixedBy() != principal.AgentID || updatedIssue.FixedAt().IsZero() {
-		t.Fatalf("route did not record review: %+v", updatedIssue)
+	if updatedIssue != issue || updatedIssue.Status() != domain.IssueStatusFixed || updatedIssue.FixedBy() != principal.AgentID || updatedIssue.FixedAt().IsZero() {
+		t.Fatalf("route did not record fixed issue: %+v", updatedIssue)
 	}
 }
 

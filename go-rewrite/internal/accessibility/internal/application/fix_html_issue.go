@@ -42,6 +42,6 @@ func (u *FixHTMLIssueUseCase) Execute(ctx context.Context, cmd FixHTMLIssueComma
 		return err
 	}
 
-	issue.MarkAsReviewed(cmd.Principal.AgentID)
+	issue.MarkAsFixed(cmd.Principal.AgentID)
 	return u.issueRepository.Update(ctx, issue)
 }

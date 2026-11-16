@@ -67,6 +67,13 @@ func (i *HTMLIssue) MarkAsReviewed(userID int64) {
 	i.fixedAt = time.Now()
 }
 
+func (i *HTMLIssue) MarkAsFixed(userID int64) {
+	i.status = IssueStatusFixed
+	i.fixedBy = userID
+	i.updatedAt = time.Now()
+	i.fixedAt = time.Now()
+}
+
 func (i *HTMLIssue) ID() int64 {
 	return i.id
 }
