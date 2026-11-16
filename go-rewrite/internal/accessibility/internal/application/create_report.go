@@ -8,14 +8,16 @@ import (
 )
 
 type CreateReportUseCase struct {
-	reportRepository domain.ReportRepository
-	issueRepository  domain.HTMLIssueRepository
+	reportRepository    domain.ReportRepository
+	issueRepository     domain.HTMLIssueRepository
+	fileIssueRepository domain.FileIssueRepository
 }
 
-func NewCreateReportUseCase(reportRepository domain.ReportRepository, issueRepository domain.HTMLIssueRepository) *CreateReportUseCase {
+func NewCreateReportUseCase(reportRepository domain.ReportRepository, issueRepository domain.HTMLIssueRepository, fileIssueRepository domain.FileIssueRepository) *CreateReportUseCase {
 	return &CreateReportUseCase{
-		reportRepository: reportRepository,
-		issueRepository:  issueRepository,
+		reportRepository:    reportRepository,
+		issueRepository:     issueRepository,
+		fileIssueRepository: fileIssueRepository,
 	}
 }
 
@@ -36,7 +38,7 @@ func (u *CreateReportUseCase) Execute(ctx context.Context, cmd CreateReportComma
 		return err
 	}
 
-	var errorCount, suggestionCount, fixedCount, resolvedCount, fileCount int
+	var errorCount, suggestionCount, fixedCount, resolvedCount int
 
 	for _, issue := range issues {
 		switch issue.Status() {
@@ -52,6 +54,11 @@ func (u *CreateReportUseCase) Execute(ctx context.Context, cmd CreateReportComma
 			}
 		}
 	}
+	fileIssues, err := u.fileIssueRepository.GetByCourseID(ctx, cmd.CourseID)
+	if err != nil {
+		return err
+	}
+	fileCount := len(fileIssues)
 
 	report := domain.NewReport(
 		cmd.CourseID,

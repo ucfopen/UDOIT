@@ -17,6 +17,15 @@ FROM report
 WHERE id = sqlc.arg(id)
 LIMIT 1;
 
+-- name: GetLatestCompletedReportByCourseID :one
+SELECT r.id, r.course_id, r.course_scan_id, r.error_count, r.suggestion_count, r.file_count, r.scanned_by, r.content_fixed, r.content_resolved, r.created_at, r.updated_at
+FROM report r
+JOIN course_scan cs ON cs.id = r.course_scan_id
+WHERE r.course_id = sqlc.arg(course_id)
+  AND cs.completed_at IS NOT NULL
+ORDER BY cs.completed_at DESC, r.id DESC
+LIMIT 1;
+
 -- name: GetCourseScanByID :one
 SELECT id, course_id, scanned_by, started_at, completed_at
 FROM course_scan

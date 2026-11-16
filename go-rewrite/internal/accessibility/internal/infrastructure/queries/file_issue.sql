@@ -9,6 +9,13 @@ FROM file_issue fi
 JOIN file_item f ON f.id = fi.file_id
 WHERE f.course_id = sqlc.arg('course_id');
 
+-- name: GetFileIssuesByCourseIDForDashboard :many
+SELECT fi.id, fi.file_id, fi.reviewer_id, fi.reviewed_on, fi.created_at, fi.updated_at
+FROM file_issue fi
+JOIN file_item f ON f.id = fi.file_id
+WHERE f.course_id = sqlc.arg('course_id')
+  AND f.is_replacement = 0;
+
 -- name: GetFileIssueFileIDsByCourseID :many
 SELECT fi.file_id
 FROM file_issue fi

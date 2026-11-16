@@ -53,7 +53,7 @@ func New(
 		lmsFileReferences,
 		contentScanner,
 		scanRepository,
-		application.NewCreateReportUseCase(reportRepository, htmlIssueRepository),
+		application.NewCreateReportUseCase(reportRepository, htmlIssueRepository, fileIssueRepository),
 	)
 	markHtmlAsReviewedUseCase := application.NewHtmlIssueReviewedUseCase(
 		htmlIssueRepository,
@@ -81,6 +81,7 @@ func New(
 	)
 	handler := internal.NewHandler(
 		scanCourseUseCase,
+		application.NewGetLatestReportUseCase(reportRepository, htmlIssueRepository, fileIssueRepository),
 		markHtmlAsReviewedUseCase,
 		fixHTMLIssueUseCase,
 		getHTMLIssueContentUseCase,
