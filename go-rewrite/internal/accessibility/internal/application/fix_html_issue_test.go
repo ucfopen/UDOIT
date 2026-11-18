@@ -43,7 +43,8 @@ func TestFixHTMLIssueUploadsHTMLAndMarksIssueFixed(t *testing.T) {
 		return nil
 	}))
 
-	if err := useCase.Execute(context.Background(), FixHTMLIssueCommand{Principal: principal, IssueID: issue.ID(), HTML: pageHTML}); err != nil {
+	fixedIssue, err := useCase.Execute(context.Background(), FixHTMLIssueCommand{Principal: principal, IssueID: issue.ID(), HTML: pageHTML})
+	if err != nil {
 		t.Fatalf("Execute returned error: %v", err)
 	}
 	if !uploaded {
@@ -52,9 +53,12 @@ func TestFixHTMLIssueUploadsHTMLAndMarksIssueFixed(t *testing.T) {
 	if updatedIssue != issue || updatedIssue.Status() != domain.IssueStatusFixed || updatedIssue.FixedBy() != principal.AgentID || updatedIssue.FixedAt().IsZero() {
 		t.Fatalf("issue was not marked fixed by requester: %+v", updatedIssue)
 	}
+	if fixedIssue.ID != issue.ID() || fixedIssue.ContentItemID != issue.ContentItemID() || fixedIssue.Status != domain.IssueStatusFixed.String() {
+		t.Fatalf("Execute returned unexpected fix result: %+v", fixedIssue)
+	}
 }
 
-func TestFixHTMLIssueDoesNotReviewWhenLMSUpdateFails(t *testing.T) {
+func TestFixHTMLIssueDoesNotMarkFixedOrRescanWhenLMSUpdateFails(t *testing.T) {
 	issue := domain.RehydrateHTMLIssue(5, 12, "image_alt", "/html/body/img", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, nil, time.Now(), time.Now())
 	updated := false
 	repo := &infrastructure.MockHTMLIssueRepository{
@@ -65,7 +69,7 @@ func TestFixHTMLIssueDoesNotReviewWhenLMSUpdateFails(t *testing.T) {
 		return errors.New("Canvas update failed")
 	}))
 
-	err := useCase.Execute(context.Background(), FixHTMLIssueCommand{Principal: auth.Principal{AgentID: 17}, IssueID: issue.ID(), HTML: "<p>fixed</p>"})
+	_, err := useCase.Execute(context.Background(), FixHTMLIssueCommand{Principal: auth.Principal{AgentID: 17}, IssueID: issue.ID(), HTML: "<p>fixed</p>"})
 	if err == nil || err.Error() != "Canvas update failed" {
 		t.Fatalf("expected LMS update error, got %v", err)
 	}

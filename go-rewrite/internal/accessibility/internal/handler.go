@@ -143,15 +143,35 @@ func (h *Handler) handleFixHTMLIssue(c *gin.Context) {
 		c.Error(apperr.Validation("HTML is required"))
 		return
 	}
-	if err := h.fixHTMLIssueUseCase.Execute(c.Request.Context(), application.FixHTMLIssueCommand{
+	issue, err := h.fixHTMLIssueUseCase.Execute(c.Request.Context(), application.FixHTMLIssueCommand{
 		Principal: principal,
 		IssueID:   issueID,
 		HTML:      *request.HTML,
-	}); err != nil {
+	})
+	if err != nil {
 		c.Error(err)
 		return
 	}
-	c.Status(http.StatusOK)
+	scanResult := gin.H{"scanFailed": false}
+	issues, scanErr := h.scanContentItemUseCase.Execute(c.Request.Context(), application.ScanContentItemCommand{
+		Principal:     principal,
+		ContentItemID: issue.ContentItemID,
+	})
+	if scanErr != nil {
+		scanResult["scanFailed"] = true
+		scanResult["scanError"] = scanErr.Error()
+	} else {
+		scanResult["issues"] = serializeHTMLIssues(issues)
+	}
+	response := gin.H{"issue": htmlIssueResponse{
+		ID: issue.ID, ContentItemID: issue.ContentItemID, ScanRuleID: issue.ScanRuleID,
+		ContentXPath: issue.ContentXPath, Status: issue.Status, Severity: issue.Severity,
+		Details: issue.Details, FixedBy: issue.FixedBy, FixedAt: issue.FixedAt,
+	}}
+	for key, value := range scanResult {
+		response[key] = value
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 type beginFileReplacementRequest struct {
@@ -196,6 +216,53 @@ type htmlIssueResponse struct {
 	Details       map[string]any `json:"details"`
 	FixedBy       int64          `json:"fixedBy,omitempty"`
 	FixedAt       string         `json:"fixedAt,omitempty"`
+}
+
+type reportResponse struct {
+	ID                 int64          `json:"id"`
+	CourseID           int64          `json:"courseId"`
+	CourseScanID       int64          `json:"courseScanId"`
+	ErrorCount         int            `json:"errorCount"`
+	SuggestionCount    int            `json:"suggestionCount"`
+	FileCount          int            `json:"fileCount"`
+	ItemsScanned       int            `json:"itemsScanned"`
+	ScanRules          map[string]int `json:"scanRules"`
+	FilesTotal         int            `json:"filesTotal"`
+	FilesReviewed      int            `json:"filesReviewed"`
+	FilesPendingReview int            `json:"filesPendingReview"`
+	ScannerVersion     string         `json:"scannerVersion,omitempty"`
+	ScannedBy          int64          `json:"scannedBy"`
+	ContentFixed       int            `json:"contentFixed"`
+	ContentResolved    int            `json:"contentResolved"`
+	CreatedAt          string         `json:"createdAt"`
+	UpdatedAt          string         `json:"updatedAt"`
+}
+
+func serializeReport(report *domain.Report) reportResponse {
+	return reportResponse{
+		ID: report.ID(), CourseID: report.CourseID(), CourseScanID: report.CourseScanID(),
+		ErrorCount: report.ErrorCount(), SuggestionCount: report.SuggestionCount(), FileCount: report.FileCount(),
+		ItemsScanned: report.ItemsScanned(), ScanRules: report.ScanRules(), FilesTotal: report.FilesTotal(),
+		FilesReviewed: report.FilesReviewed(), FilesPendingReview: report.FilesPendingReview(), ScannerVersion: report.ScannerVersion(),
+		ScannedBy: report.ScannedBy(), ContentFixed: report.ContentFixed(), ContentResolved: report.ContentResolved(),
+		CreatedAt: report.CreatedAt().Format(time.RFC3339), UpdatedAt: report.UpdatedAt().Format(time.RFC3339),
+	}
+}
+
+func serializeHTMLIssues(issues []*domain.HTMLIssue) []htmlIssueResponse {
+	responses := make([]htmlIssueResponse, 0, len(issues))
+	for _, issue := range issues {
+		responseIssue := htmlIssueResponse{
+			ID: issue.ID(), ContentItemID: issue.ContentItemID(), ScanRuleID: issue.ScanRule().String(),
+			ContentXPath: issue.ContentXPath(), Status: issue.Status().String(), Severity: issue.Severity().String(),
+			Details: issue.Details(), FixedBy: issue.FixedBy(),
+		}
+		if !issue.FixedAt().IsZero() {
+			responseIssue.FixedAt = issue.FixedAt().Format(time.RFC3339)
+		}
+		responses = append(responses, responseIssue)
+	}
+	return responses
 }
 
 func (h *Handler) handleBeginFileReplacement(c *gin.Context) {
@@ -273,16 +340,10 @@ func (h *Handler) handleCompleteFileReplacement(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, map[string]any{"file": fileResponse{
-		ID:            file.ID,
-		CourseID:      file.CourseID,
-		IsReplacement: file.IsReplacement,
-		FileName:      file.FileName,
-		FileType:      file.FileType,
-		UpdatedAt:     file.UpdatedAt.Format(time.RFC3339),
-		FileSize:      file.FileSize,
-		DownloadURL:   file.DownloadURL,
-		ExternalID:    file.ExternalID,
-		ExternalData:  file.ExternalData,
+		ID: file.ID, CourseID: file.CourseID, IsReplacement: file.IsReplacement,
+		FileName: file.FileName, FileType: file.FileType, UpdatedAt: file.UpdatedAt.Format(time.RFC3339),
+		FileSize: file.FileSize, DownloadURL: file.DownloadURL, ExternalID: file.ExternalID,
+		ExternalData: file.ExternalData,
 	}})
 }
 
@@ -297,37 +358,6 @@ func parseFileIssueID(c *gin.Context) (int64, error) {
 		return 0, apperr.Validation("File issue ID must be a valid integer")
 	}
 	return issueID, nil
-}
-
-type reportResponse struct {
-	ID                 int64          `json:"id"`
-	CourseID           int64          `json:"courseId"`
-	CourseScanID       int64          `json:"courseScanId"`
-	ErrorCount         int            `json:"errorCount"`
-	SuggestionCount    int            `json:"suggestionCount"`
-	FileCount          int            `json:"fileCount"`
-	ItemsScanned       int            `json:"itemsScanned"`
-	ScanRules          map[string]int `json:"scanRules"`
-	FilesTotal         int            `json:"filesTotal"`
-	FilesReviewed      int            `json:"filesReviewed"`
-	FilesPendingReview int            `json:"filesPendingReview"`
-	ScannerVersion     string         `json:"scannerVersion,omitempty"`
-	ScannedBy          int64          `json:"scannedBy"`
-	ContentFixed       int            `json:"contentFixed"`
-	ContentResolved    int            `json:"contentResolved"`
-	CreatedAt          string         `json:"createdAt"`
-	UpdatedAt          string         `json:"updatedAt"`
-}
-
-func serializeReport(report *domain.Report) reportResponse {
-	return reportResponse{
-		ID: report.ID(), CourseID: report.CourseID(), CourseScanID: report.CourseScanID(),
-		ErrorCount: report.ErrorCount(), SuggestionCount: report.SuggestionCount(), FileCount: report.FileCount(),
-		ItemsScanned: report.ItemsScanned(), ScanRules: report.ScanRules(), FilesTotal: report.FilesTotal(),
-		FilesReviewed: report.FilesReviewed(), FilesPendingReview: report.FilesPendingReview(), ScannerVersion: report.ScannerVersion(),
-		ScannedBy: report.ScannedBy(), ContentFixed: report.ContentFixed(), ContentResolved: report.ContentResolved(),
-		CreatedAt: report.CreatedAt().Format(time.RFC3339), UpdatedAt: report.UpdatedAt().Format(time.RFC3339),
-	}
 }
 
 func (h *Handler) authorizeReportCourse(c *gin.Context) (sharedAuth.Principal, int64, bool) {
@@ -425,8 +455,7 @@ func (h *Handler) handleScanCourse(c *gin.Context) {
 		return
 	}
 
-	responseIssues := serializeHTMLIssues(issues)
-	c.JSON(http.StatusOK, map[string]any{"issues": responseIssues})
+	c.JSON(http.StatusOK, map[string]any{"issues": serializeHTMLIssues(issues)})
 }
 
 func (h *Handler) handleScanContentItem(c *gin.Context) {
@@ -453,22 +482,6 @@ func (h *Handler) handleScanContentItem(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, map[string]any{"contentItemId": contentItemID, "issues": serializeHTMLIssues(issues)})
-}
-
-func serializeHTMLIssues(issues []*domain.HTMLIssue) []htmlIssueResponse {
-	responses := make([]htmlIssueResponse, 0, len(issues))
-	for _, issue := range issues {
-		responseIssue := htmlIssueResponse{
-			ID: issue.ID(), ContentItemID: issue.ContentItemID(), ScanRuleID: issue.ScanRule().String(),
-			ContentXPath: issue.ContentXPath(), Status: issue.Status().String(), Severity: issue.Severity().String(),
-			Details: issue.Details(), FixedBy: issue.FixedBy(),
-		}
-		if !issue.FixedAt().IsZero() {
-			responseIssue.FixedAt = issue.FixedAt().Format(time.RFC3339)
-		}
-		responses = append(responses, responseIssue)
-	}
-	return responses
 }
 
 func (h *Handler) handleMarkHTMLIssueAsReviewed(c *gin.Context) {

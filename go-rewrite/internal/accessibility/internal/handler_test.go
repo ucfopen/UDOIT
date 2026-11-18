@@ -3,6 +3,7 @@ package internal
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -58,6 +59,31 @@ func (f scanContentItemUseCaseFunc) Execute(ctx context.Context, command applica
 	return f(ctx, command)
 }
 
+type testHTMLIssueResponse struct {
+	ID            int64          `json:"id,omitempty"`
+	ContentItemID int64          `json:"contentItemId,omitempty"`
+	ScanRuleID    string         `json:"scanRuleId"`
+	ContentXPath  string         `json:"contentXPath"`
+	Status        string         `json:"status"`
+	Severity      string         `json:"severity"`
+	Details       map[string]any `json:"details"`
+	FixedBy       int64          `json:"fixedBy,omitempty"`
+	FixedAt       string         `json:"fixedAt,omitempty"`
+}
+
+type testReportResponse struct {
+	ID           int64          `json:"id"`
+	CourseID     int64          `json:"courseId"`
+	ItemsScanned int            `json:"itemsScanned"`
+	ScanRules    map[string]int `json:"scanRules"`
+}
+
+type scanCourseProgressUseCaseFunc func(context.Context, auth.Principal, int64, func(string)) ([]*domain.HTMLIssue, error)
+
+func (f scanCourseProgressUseCaseFunc) ExecuteWithProgress(ctx context.Context, principal auth.Principal, courseID int64, progress func(string)) ([]*domain.HTMLIssue, error) {
+	return f(ctx, principal, courseID, progress)
+}
+
 type courseContentAuthorizerFunc func(context.Context, auth.Principal, int64) (bool, error)
 
 func (f courseContentAuthorizerFunc) CanReadCourseContent(ctx context.Context, principal auth.Principal, courseID int64) (bool, error) {
@@ -74,6 +100,7 @@ func TestFixHTMLIssueRouteSendsHTMLAndMarksIssueFixed(t *testing.T) {
 	principal := auth.Principal{AgentID: 17, TenantID: 7}
 	var gotHTML string
 	var updatedIssue *domain.HTMLIssue
+	rescannedIssue := domain.RehydrateHTMLIssue(6, 12, "another_rule", "/html/body/p", domain.IssueStatusActive, domain.IssueSeveritySuggestion, 0, time.Time{}, nil, time.Now(), time.Now())
 	repo := &infrastructure.MockHTMLIssueRepository{
 		GetByIDFunc: func(context.Context, int64) (*domain.HTMLIssue, error) { return issue, nil },
 		UpdateFunc:  func(_ context.Context, issue *domain.HTMLIssue) error { updatedIssue = issue; return nil },
@@ -82,7 +109,13 @@ func TestFixHTMLIssueRouteSendsHTMLAndMarksIssueFixed(t *testing.T) {
 		gotHTML = html
 		return nil
 	}))
-	handler := NewHandler(nil, nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil, nil)
+	scanUseCase := scanContentItemUseCaseFunc(func(_ context.Context, command application.ScanContentItemCommand) ([]*domain.HTMLIssue, error) {
+		if command.Principal != principal || command.ContentItemID != issue.ContentItemID() {
+			t.Fatalf("unexpected targeted scan command: %+v", command)
+		}
+		return []*domain.HTMLIssue{rescannedIssue}, nil
+	})
+	handler := NewHandler(nil, nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil, scanUseCase)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
@@ -101,6 +134,60 @@ func TestFixHTMLIssueRouteSendsHTMLAndMarksIssueFixed(t *testing.T) {
 	}
 	if updatedIssue != issue || updatedIssue.Status() != domain.IssueStatusFixed || updatedIssue.FixedBy() != principal.AgentID || updatedIssue.FixedAt().IsZero() {
 		t.Fatalf("route did not record fixed issue: %+v", updatedIssue)
+	}
+	var body struct {
+		Issue      application.FixHTMLIssueResult `json:"issue"`
+		Issues     []testHTMLIssueResponse        `json:"issues"`
+		ScanFailed bool                           `json:"scanFailed"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode fix response: %v", err)
+	}
+	if body.Issue.Status != domain.IssueStatusFixed.String() || body.ScanFailed || len(body.Issues) != 1 || body.Issues[0].ID != rescannedIssue.ID() {
+		t.Fatalf("unexpected successful fix response: %+v", body)
+	}
+	if body.Issues[0].ScanRuleID != "another_rule" || body.Issues[0].Status != domain.IssueStatusActive.String() {
+		t.Fatalf("rescanned issue response was empty or incorrect: %+v", body.Issues[0])
+	}
+}
+
+func TestFixHTMLIssueRouteReturnsPartialSuccessWhenRescanFails(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	issue := domain.RehydrateHTMLIssue(5, 12, "image_alt", "/html/body/img", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, nil, time.Now(), time.Now())
+	repo := &infrastructure.MockHTMLIssueRepository{
+		GetByIDFunc: func(context.Context, int64) (*domain.HTMLIssue, error) { return issue, nil },
+		UpdateFunc:  func(context.Context, *domain.HTMLIssue) error { return nil },
+	}
+	fixUseCase := application.NewFixHTMLIssueUseCase(
+		repo,
+		htmlUpdaterFunc(func(context.Context, auth.Principal, int64, string) error { return nil }),
+	)
+	scanUseCase := scanContentItemUseCaseFunc(func(context.Context, application.ScanContentItemCommand) ([]*domain.HTMLIssue, error) {
+		return nil, errors.New("scanner unavailable")
+	})
+	handler := NewHandler(nil, nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil, scanUseCase)
+	router := gin.New()
+	router.Use(middleware.ErrorHandler())
+	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: auth.Principal{AgentID: 17, TenantID: 7}})
+
+	request := httptest.NewRequest(http.MethodPost, "/accessibility/issues/5/html", strings.NewReader(`{"html":"<p>fixed</p>"}`))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("unexpected partial-success status %d: %s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Issue      application.FixHTMLIssueResult `json:"issue"`
+		ScanFailed bool                           `json:"scanFailed"`
+		ScanError  string                         `json:"scanError"`
+		Issues     []testHTMLIssueResponse        `json:"issues"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode partial fix response: %v", err)
+	}
+	if body.Issue.Status != domain.IssueStatusFixed.String() || !body.ScanFailed || body.ScanError != "scanner unavailable" || body.Issues != nil {
+		t.Fatalf("unexpected partial fix response: %+v", body)
 	}
 }
 
@@ -180,7 +267,7 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 		t.Fatalf("unexpected status %d: %s", response.Code, response.Body.String())
 	}
 	var body struct {
-		Issues []htmlIssueResponse `json:"issues"`
+		Issues []map[string]any `json:"issues"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode response: %v", err)
@@ -188,10 +275,10 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 	if len(body.Issues) != 2 {
 		t.Fatalf("expected both existing and new issues, got %+v", body.Issues)
 	}
-	if body.Issues[0].ID != 3 || body.Issues[0].ScanRuleID != "old_rule" || body.Issues[0].Details["message"] != "existing" {
+	if body.Issues[0]["id"] != float64(3) || body.Issues[0]["scanRuleId"] != "old_rule" || body.Issues[0]["details"].(map[string]any)["message"] != "existing" {
 		t.Errorf("unexpected existing issue response: %+v", body.Issues[0])
 	}
-	if body.Issues[1].ID != 4 || body.Issues[1].FixedBy != principal.AgentID || body.Issues[1].FixedAt != fixedAt.Format(time.RFC3339) {
+	if body.Issues[1]["id"] != float64(4) || body.Issues[1]["fixedBy"] != float64(principal.AgentID) || body.Issues[1]["fixedAt"] != fixedAt.Format(time.RFC3339) {
 		t.Errorf("unexpected reviewed issue response: %+v", body.Issues[1])
 	}
 }
@@ -256,8 +343,8 @@ func TestScanContentItemRouteReturnsRefreshedIssues(t *testing.T) {
 		t.Fatalf("unexpected status %d: %s", response.Code, response.Body.String())
 	}
 	var body struct {
-		ContentItemID int64               `json:"contentItemId"`
-		Issues        []htmlIssueResponse `json:"issues"`
+		ContentItemID int64                   `json:"contentItemId"`
+		Issues        []testHTMLIssueResponse `json:"issues"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode response: %v", err)
@@ -304,7 +391,13 @@ func TestReportHistoryRouteReturnsSummariesAndSingleReportRouteIsAbsent(t *testi
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
 	historyResponse := httptest.NewRecorder()
 	router.ServeHTTP(historyResponse, httptest.NewRequest(http.MethodGet, "/accessibility/courses/42/reports", nil))
-	if historyResponse.Code != http.StatusOK || !strings.Contains(historyResponse.Body.String(), `"id":7`) {
+	var historyBody struct {
+		Reports []testReportResponse `json:"reports"`
+	}
+	if err := json.Unmarshal(historyResponse.Body.Bytes(), &historyBody); err != nil {
+		t.Fatalf("decode report history: %v", err)
+	}
+	if historyResponse.Code != http.StatusOK || len(historyBody.Reports) != 1 || historyBody.Reports[0].ID != 7 || historyBody.Reports[0].CourseID != 42 || historyBody.Reports[0].ItemsScanned != 5 || historyBody.Reports[0].ScanRules["image_alt"] != 2 {
 		t.Fatalf("report history route failed: status=%d body=%s", historyResponse.Code, historyResponse.Body.String())
 	}
 	for _, path := range []string{"/accessibility/courses/42/reports/latest", "/accessibility/courses/42/reports/7"} {
