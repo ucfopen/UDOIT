@@ -14,12 +14,19 @@ type reportIssueRepository struct{ issues []*domain.HTMLIssue }
 func (r reportIssueRepository) DeleteActiveByContentItemIDs(context.Context, []int64) error {
 	return nil
 }
+
 func (r reportIssueRepository) CreateMany(context.Context, []*domain.HTMLIssue) ([]*domain.HTMLIssue, error) {
 	return nil, nil
 }
+
 func (r reportIssueRepository) GetByCourseID(context.Context, int64) ([]*domain.HTMLIssue, error) {
 	return r.issues, nil
 }
+
+func (r reportIssueRepository) GetByContentItemID(context.Context, int64) ([]*domain.HTMLIssue, error) {
+	return r.issues, nil
+}
+
 func (r reportIssueRepository) GetByID(context.Context, int64) (*domain.HTMLIssue, error) {
 	return nil, nil
 }
@@ -39,6 +46,7 @@ func (r *reportWriter) Create(_ context.Context, report *domain.Report) (*domain
 	r.report = report
 	return report, nil
 }
+
 func (r *reportWriter) GetHistoryByCourseID(context.Context, int64) ([]*domain.Report, error) {
 	return nil, nil
 }
@@ -46,10 +54,13 @@ func (r *reportWriter) GetHistoryByCourseID(context.Context, int64) ([]*domain.R
 type reportFileIssueRepository struct{ issues []*domain.FileIssue }
 
 func (r reportFileIssueRepository) SyncForCourse(context.Context, int64, []int64) error { return nil }
-func (r reportFileIssueRepository) DeleteByFileID(context.Context, int64) error         { return nil }
+
+func (r reportFileIssueRepository) DeleteByFileID(context.Context, int64) error { return nil }
+
 func (r reportFileIssueRepository) GetByID(context.Context, int64) (*domain.FileIssue, error) {
 	return nil, nil
 }
+
 func (r reportFileIssueRepository) GetByCourseID(context.Context, int64) ([]*domain.FileIssue, error) {
 	return r.issues, nil
 }

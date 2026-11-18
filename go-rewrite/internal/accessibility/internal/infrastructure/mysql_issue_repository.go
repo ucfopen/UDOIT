@@ -123,7 +123,18 @@ func (r *MySQLIssueRepository) GetByCourseID(ctx context.Context, courseID int64
 	if err != nil {
 		return nil, err
 	}
+	return r.domainIssuesFromRows(issues)
+}
 
+func (r *MySQLIssueRepository) GetByContentItemID(ctx context.Context, contentItemID int64) ([]*domain.HTMLIssue, error) {
+	issues, err := r.queries.GetHTMLIssuesByContentItemID(ctx, uint64(contentItemID))
+	if err != nil {
+		return nil, err
+	}
+	return r.domainIssuesFromRows(issues)
+}
+
+func (r *MySQLIssueRepository) domainIssuesFromRows(issues []accessibilitysqlc.HtmlIssue) ([]*domain.HTMLIssue, error) {
 	var domainHTMLIssues []*domain.HTMLIssue
 	for _, issue := range issues {
 		scanRule, err := domain.ParseScanRule(issue.ScanRule)

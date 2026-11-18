@@ -43,6 +43,19 @@ func (r *Store) ContentByCourse(ctx context.Context, courseID int64) ([]record.C
 	return contentItems, nil
 }
 
+func (r *Store) UpdateContent(ctx context.Context, content record.Content) error {
+	externalData, err := json.Marshal(content.ExternalData)
+	if err != nil {
+		return err
+	}
+	return r.queries.UpdateContentItem(ctx, lmssqlc.UpdateContentItemParams{
+		ContentHash:      content.ContentHash,
+		ContentChangedAt: content.ContentChangedAt,
+		ExternalData:     externalData,
+		ID:               uint64(content.ID),
+	})
+}
+
 func (r *Store) DeleteContentByIDs(ctx context.Context, contentIDs []int64) error {
 	if len(contentIDs) == 0 {
 		return nil

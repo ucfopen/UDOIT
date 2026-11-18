@@ -35,6 +35,9 @@ type Handler struct {
 	scanCourseProgressUseCase      interface {
 		ExecuteWithProgress(context.Context, sharedAuth.Principal, int64, func(string)) ([]*domain.HTMLIssue, error)
 	}
+	scanContentItemUseCase interface {
+		Execute(context.Context, application.ScanContentItemCommand) ([]*domain.HTMLIssue, error)
+	}
 	scanPublisher           realtime.Publisher
 	courseContentAuthorizer interface {
 		CanReadCourseContent(context.Context, sharedAuth.Principal, int64) (bool, error)
@@ -58,6 +61,9 @@ func NewHandler(
 	courseContentAuthorizer interface {
 		CanReadCourseContent(context.Context, sharedAuth.Principal, int64) (bool, error)
 	},
+	scanContentItemUseCase interface {
+		Execute(context.Context, application.ScanContentItemCommand) ([]*domain.HTMLIssue, error)
+	},
 ) *Handler {
 	handler := &Handler{
 		scanCourseUseCase:              scanCourseUseCase,
@@ -71,6 +77,7 @@ func NewHandler(
 		scanCoordinator:                newScanCoordinator(),
 		scanPublisher:                  scanPublisher,
 		courseContentAuthorizer:        courseContentAuthorizer,
+		scanContentItemUseCase:         scanContentItemUseCase,
 	}
 	if progressUseCase, ok := scanCourseUseCase.(interface {
 		ExecuteWithProgress(context.Context, sharedAuth.Principal, int64, func(string)) ([]*domain.HTMLIssue, error)
@@ -83,6 +90,7 @@ func NewHandler(
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authenticator auth.Authenticator) {
 	rg.Use(authenticator.WithAuth())
 	rg.POST("/scan/courses/:courseId", h.handleScanCourse)
+	rg.POST("/scan/content-items/:contentItemId", h.handleScanContentItem)
 	rg.GET("/courses/:courseId/reports", h.handleGetReportHistory)
 	rg.PATCH("/mark-reviewed/issues/:id", h.handleMarkHTMLIssueAsReviewed)
 	rg.PATCH("/unreview/issues/:id", h.handleUnreviewHTMLIssue)
@@ -417,7 +425,38 @@ func (h *Handler) handleScanCourse(c *gin.Context) {
 		return
 	}
 
-	responseIssues := make([]htmlIssueResponse, 0, len(issues))
+	responseIssues := serializeHTMLIssues(issues)
+	c.JSON(http.StatusOK, map[string]any{"issues": responseIssues})
+}
+
+func (h *Handler) handleScanContentItem(c *gin.Context) {
+	principal, ok := sharedAuth.GetPrincipal(c)
+	if !ok {
+		c.Error(apperr.Unauthorized())
+		return
+	}
+	contentItemID, err := strconv.ParseInt(c.Param("contentItemId"), 10, 64)
+	if err != nil || contentItemID <= 0 {
+		c.Error(apperr.Validation("Content item ID must be a valid positive integer"))
+		return
+	}
+	if h.scanContentItemUseCase == nil {
+		c.Error(apperr.Internal("Content item scanning is not configured"))
+		return
+	}
+	issues, err := h.scanContentItemUseCase.Execute(c.Request.Context(), application.ScanContentItemCommand{
+		Principal:     principal,
+		ContentItemID: contentItemID,
+	})
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, map[string]any{"contentItemId": contentItemID, "issues": serializeHTMLIssues(issues)})
+}
+
+func serializeHTMLIssues(issues []*domain.HTMLIssue) []htmlIssueResponse {
+	responses := make([]htmlIssueResponse, 0, len(issues))
 	for _, issue := range issues {
 		responseIssue := htmlIssueResponse{
 			ID: issue.ID(), ContentItemID: issue.ContentItemID(), ScanRuleID: issue.ScanRule().String(),
@@ -427,9 +466,9 @@ func (h *Handler) handleScanCourse(c *gin.Context) {
 		if !issue.FixedAt().IsZero() {
 			responseIssue.FixedAt = issue.FixedAt().Format(time.RFC3339)
 		}
-		responseIssues = append(responseIssues, responseIssue)
+		responses = append(responses, responseIssue)
 	}
-	c.JSON(http.StatusOK, map[string]any{"issues": responseIssues})
+	return responses
 }
 
 func (h *Handler) handleMarkHTMLIssueAsReviewed(c *gin.Context) {

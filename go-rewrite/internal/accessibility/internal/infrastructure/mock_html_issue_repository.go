@@ -10,6 +10,7 @@ type MockHTMLIssueRepository struct {
 	GetByIDFunc           func(ctx context.Context, id int64) (*domain.HTMLIssue, error)
 	UpdateFunc            func(ctx context.Context, issue *domain.HTMLIssue) error
 	GetByCourseFunc       func(ctx context.Context, courseID int64) ([]*domain.HTMLIssue, error)
+	GetByContentItemFunc  func(ctx context.Context, contentItemID int64) ([]*domain.HTMLIssue, error)
 	CreateManyFunc        func(ctx context.Context, issues []*domain.HTMLIssue) ([]*domain.HTMLIssue, error)
 	DeleteActiveByIDsFunc func(ctx context.Context, contentItemIDs []int64) error
 }
@@ -33,6 +34,13 @@ func (m *MockHTMLIssueRepository) GetByCourseID(ctx context.Context, courseID in
 		return m.GetByCourseFunc(ctx, courseID)
 	}
 	panic("GetByCourseFunc not implemented")
+}
+
+func (m *MockHTMLIssueRepository) GetByContentItemID(ctx context.Context, contentItemID int64) ([]*domain.HTMLIssue, error) {
+	if m.GetByContentItemFunc != nil {
+		return m.GetByContentItemFunc(ctx, contentItemID)
+	}
+	panic("GetByContentItemFunc not implemented")
 }
 
 func (m *MockHTMLIssueRepository) GetByID(ctx context.Context, id int64) (*domain.HTMLIssue, error) {

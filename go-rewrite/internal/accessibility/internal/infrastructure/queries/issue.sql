@@ -22,6 +22,11 @@ FROM html_issue i
 JOIN content_item ci ON i.content_item_id = ci.id
 WHERE ci.course_id = sqlc.arg('course_id');
 
+-- name: GetHTMLIssuesByContentItemID :many
+SELECT id, content_item_id, scan_rule, content_xpath, status, severity, fixed_by, fixed_at, details, created_at, updated_at
+FROM html_issue
+WHERE content_item_id = sqlc.arg('content_item_id');
+
 -- name: GetHTMLIssueByID :one
 SELECT id, content_item_id, scan_rule, content_xpath, status, severity, fixed_by, fixed_at, details, created_at, updated_at
 FROM html_issue

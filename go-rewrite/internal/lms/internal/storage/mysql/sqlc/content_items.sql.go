@@ -38,7 +38,8 @@ type CreateContentItemParams struct {
 }
 
 func (q *Queries) CreateContentItem(ctx context.Context, arg CreateContentItemParams) (sql.Result, error) {
-	return q.db.ExecContext(ctx, createContentItem,
+	return q.db.ExecContext(
+		ctx, createContentItem,
 		arg.CourseID,
 		arg.ContentHash,
 		arg.ContentChangedAt,
@@ -56,6 +57,32 @@ SELECT id, course_id, content_hash, content_changed_at, external_id, external_da
 FROM content_item
 WHERE id = ?
 `
+
+const updateContentItem = `-- name: UpdateContentItem :exec
+UPDATE content_item
+SET content_hash = ?,
+    content_changed_at = ?,
+    external_data = ?
+WHERE id = ?
+`
+
+type UpdateContentItemParams struct {
+	ContentHash      string
+	ContentChangedAt time.Time
+	ExternalData     json.RawMessage
+	ID               uint64
+}
+
+func (q *Queries) UpdateContentItem(ctx context.Context, arg UpdateContentItemParams) error {
+	_, err := q.db.ExecContext(
+		ctx, updateContentItem,
+		arg.ContentHash,
+		arg.ContentChangedAt,
+		arg.ExternalData,
+		arg.ID,
+	)
+	return err
+}
 
 type GetContentItemByIDRow struct {
 	ID               uint64

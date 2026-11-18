@@ -28,7 +28,10 @@ func New(
 	redisClient *redis.Client,
 	realtimePublisher realtime.Publisher,
 	courseContentAuthorizer application.CourseContentAuthorizer,
-	lmsModule application.LMSDataService,
+	lmsModule interface {
+		application.LMSDataService
+		application.LMSContentRefresher
+	},
 	lmsFileReferences application.LMSFileReferenceService,
 	fileDataService application.FileDataService,
 	courseRetriever application.CourseRetriever,
@@ -54,6 +57,12 @@ func New(
 		contentScanner,
 		scanRepository,
 		application.NewCreateReportUseCase(reportRepository, htmlIssueRepository, fileIssueRepository),
+	)
+	scanContentItemUseCase := application.NewScanContentItemUseCase(
+		htmlIssueRepository,
+		lmsModule,
+		lmsFileReferences,
+		contentScanner,
 	)
 	markHtmlAsReviewedUseCase := application.NewHtmlIssueReviewedUseCase(
 		htmlIssueRepository,
@@ -90,6 +99,7 @@ func New(
 		completeFileReplacementUseCase,
 		realtimePublisher,
 		courseContentAuthorizer,
+		scanContentItemUseCase,
 	)
 
 	return &Module{

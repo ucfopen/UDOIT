@@ -31,3 +31,10 @@ ON DUPLICATE KEY UPDATE
   content_changed_at = IF(content_hash <> sqlc.arg(content_hash), sqlc.arg(content_changed_at), content_changed_at),
   content_hash = sqlc.arg(content_hash),
   external_data = sqlc.arg(external_data);
+
+-- name: UpdateContentItem :exec
+UPDATE content_item
+SET content_hash = sqlc.arg(content_hash),
+    content_changed_at = sqlc.arg(content_changed_at),
+    external_data = sqlc.arg(external_data)
+WHERE id = sqlc.arg(id);

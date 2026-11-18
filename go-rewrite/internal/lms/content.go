@@ -2,6 +2,7 @@ package lms
 
 import (
 	"context"
+	"time"
 
 	"rewritetest/internal/lms/internal/provider"
 	"rewritetest/internal/lms/internal/record"
@@ -33,6 +34,11 @@ type ExternalContentItem struct {
 	ExternalID   string
 	ExternalData map[string]any
 	HTML         string
+}
+
+type RefreshedContentItem struct {
+	CourseID int64
+	HTML     string
 }
 
 func (m *Service) CanReadCourseContent(ctx context.Context, principal auth.Principal, courseID int64) (bool, error) {
@@ -81,7 +87,8 @@ func (m *Service) UpdateContentHTML(ctx context.Context, principal auth.Principa
 	if err != nil {
 		return err
 	}
-	return lmsProvider.UpdateContentHTML(ctx, principal.AgentID,
+	return lmsProvider.UpdateContentHTML(
+		ctx, principal.AgentID,
 		provider.Course{ID: course.ID, ExternalID: course.ExternalID, ExternalData: course.ExternalData},
 		provider.ContentItem{ID: content.ID, ExternalID: content.ExternalID, ExternalData: content.ExternalData},
 		html,
@@ -93,10 +100,55 @@ func (m *Service) GetContentHTML(ctx context.Context, principal auth.Principal, 
 	if err != nil {
 		return "", err
 	}
-	return lmsProvider.GetContentHTML(ctx, principal.AgentID,
+	return lmsProvider.GetContentHTML(
+		ctx, principal.AgentID,
 		provider.Course{ID: course.ID, ExternalID: course.ExternalID, ExternalData: course.ExternalData},
 		provider.ContentItem{ID: content.ID, ExternalID: content.ExternalID, ExternalData: content.ExternalData},
 	)
+}
+
+// FetchContentHTML fetches one content item's current HTML from the LMS.
+func (m *Service) FetchContentHTML(ctx context.Context, principal auth.Principal, contentItemID int64) (RefreshedContentItem, error) {
+	course, content, lmsProvider, err := m.contentProviderForPrincipal(ctx, principal, contentItemID)
+	if err != nil {
+		return RefreshedContentItem{}, err
+	}
+	if principal.CourseID > 0 && principal.CourseID != course.ID {
+		return RefreshedContentItem{}, apperr.New(apperr.CodeNotFound, "Content item not found")
+	}
+	canRead, err := lmsProvider.CanReadCourseContent(ctx, principal.AgentID, provider.Course{
+		ID: course.ID, ExternalID: course.ExternalID, ExternalData: course.ExternalData,
+	})
+	if err != nil {
+		return RefreshedContentItem{}, err
+	}
+	if !canRead {
+		return RefreshedContentItem{}, apperr.Forbidden("User cannot read course content")
+	}
+	html, err := lmsProvider.GetContentHTML(
+		ctx, principal.AgentID,
+		provider.Course{ID: course.ID, ExternalID: course.ExternalID, ExternalData: course.ExternalData},
+		provider.ContentItem{ID: content.ID, ExternalID: content.ExternalID, ExternalData: content.ExternalData},
+	)
+	if err != nil {
+		return RefreshedContentItem{}, err
+	}
+	return RefreshedContentItem{CourseID: course.ID, HTML: html}, nil
+}
+
+// UpdateContentHash persists the HTML hash after scanning succeeds, so a failed
+// scan remains eligible for a later course synchronization retry.
+func (m *Service) UpdateContentHash(ctx context.Context, principal auth.Principal, contentItemID int64, html string) error {
+	course, content, _, err := m.contentProviderForPrincipal(ctx, principal, contentItemID)
+	if err != nil {
+		return err
+	}
+	if principal.CourseID > 0 && principal.CourseID != course.ID {
+		return apperr.New(apperr.CodeNotFound, "Content item not found")
+	}
+	content.ContentHash = hashLMSContent(html)
+	content.ContentChangedAt = time.Now()
+	return m.store.UpdateContent(ctx, content)
 }
 
 func (m *Service) contentProviderForPrincipal(ctx context.Context, principal auth.Principal, contentItemID int64) (record.Course, record.Content, provider.Provider, error) {
