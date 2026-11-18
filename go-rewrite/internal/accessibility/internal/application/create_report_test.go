@@ -86,6 +86,20 @@ func TestCreateReportLinksReportToPersistedCourseScan(t *testing.T) {
 	}
 }
 
+func TestCreateReportCountsHTMLIssuesAsFixedOrActiveOnly(t *testing.T) {
+	activeIssue := domain.RehydrateHTMLIssue(5, 10, "image_alt", "/html/body/img", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, nil, time.Now(), time.Now())
+	fixedIssue := domain.RehydrateHTMLIssue(6, 10, "heading_order", "/html/body/h2", domain.IssueStatusFixed, domain.IssueSeveritySuggestion, 17, time.Now(), nil, time.Now(), time.Now())
+	reports := &reportWriter{}
+	useCase := NewCreateReportUseCase(reports, reportIssueRepository{issues: []*domain.HTMLIssue{activeIssue, fixedIssue}}, reportFileIssueRepository{})
+
+	if err := useCase.Execute(context.Background(), CreateReportCommand{CourseID: 42, CourseScanID: 123}); err != nil {
+		t.Fatalf("Execute returned error: %v", err)
+	}
+	if reports.report.ErrorCount() != 1 || reports.report.SuggestionCount() != 0 || reports.report.ContentFixed() != 1 || reports.report.ContentResolved() != 0 {
+		t.Fatalf("unexpected HTML issue totals: errors=%d suggestions=%d fixed=%d resolved=%d", reports.report.ErrorCount(), reports.report.SuggestionCount(), reports.report.ContentFixed(), reports.report.ContentResolved())
+	}
+}
+
 func TestCreateReportReturnsRepositoryFailureWithoutPublishingReport(t *testing.T) {
 	reports := &reportWriter{failCreate: true}
 	useCase := NewCreateReportUseCase(reports, reportIssueRepository{}, reportFileIssueRepository{})

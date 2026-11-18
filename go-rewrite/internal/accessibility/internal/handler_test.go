@@ -115,7 +115,7 @@ func TestFixHTMLIssueRouteSendsHTMLAndMarksIssueFixed(t *testing.T) {
 		}
 		return []*domain.HTMLIssue{rescannedIssue}, nil
 	})
-	handler := NewHandler(nil, nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil, scanUseCase)
+	handler := NewHandler(nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil, scanUseCase)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
@@ -165,7 +165,7 @@ func TestFixHTMLIssueRouteReturnsPartialSuccessWhenRescanFails(t *testing.T) {
 	scanUseCase := scanContentItemUseCaseFunc(func(context.Context, application.ScanContentItemCommand) ([]*domain.HTMLIssue, error) {
 		return nil, errors.New("scanner unavailable")
 	})
-	handler := NewHandler(nil, nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil, scanUseCase)
+	handler := NewHandler(nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil, scanUseCase)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: auth.Principal{AgentID: 17, TenantID: 7}})
@@ -191,62 +191,12 @@ func TestFixHTMLIssueRouteReturnsPartialSuccessWhenRescanFails(t *testing.T) {
 	}
 }
 
-func TestUnreviewHTMLIssueRouteRestoresIssueToActive(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	reviewedAt := time.Now().Add(-time.Hour)
-	issue := domain.RehydrateHTMLIssue(5, 12, "image_alt", "/html/body/img", domain.IssueStatusMarkedAsReviewed, domain.IssueSeverityError, 17, reviewedAt, nil, reviewedAt, reviewedAt)
-	var updated *domain.HTMLIssue
-	repo := &infrastructure.MockHTMLIssueRepository{
-		GetByIDFunc: func(context.Context, int64) (*domain.HTMLIssue, error) { return issue, nil },
-		UpdateFunc:  func(_ context.Context, got *domain.HTMLIssue) error { updated = got; return nil },
-	}
-	markReviewedUseCase := application.NewHtmlIssueReviewedUseCase(repo)
-	handler := NewHandler(nil, nil, markReviewedUseCase, nil, nil, nil, nil, nil, nil, nil, nil)
-	router := gin.New()
-	router.Use(middleware.ErrorHandler())
-	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: auth.Principal{AgentID: 17, TenantID: 7}})
-
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPatch, "/accessibility/unreview/issues/5", nil))
-	if response.Code != http.StatusNoContent {
-		t.Fatalf("unexpected status %d: %s", response.Code, response.Body.String())
-	}
-	if updated != issue || issue.Status() != domain.IssueStatusActive || issue.FixedBy() != 0 || !issue.FixedAt().IsZero() {
-		t.Fatalf("route did not clear the review state: %+v", issue)
-	}
-}
-
-func TestUnreviewHTMLIssueRouteRejectsFixedIssue(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	fixedAt := time.Now().Add(-time.Hour)
-	issue := domain.RehydrateHTMLIssue(5, 12, "image_alt", "/html/body/img", domain.IssueStatusFixed, domain.IssueSeverityError, 17, fixedAt, nil, fixedAt, fixedAt)
-	updates := 0
-	repo := &infrastructure.MockHTMLIssueRepository{
-		GetByIDFunc: func(context.Context, int64) (*domain.HTMLIssue, error) { return issue, nil },
-		UpdateFunc:  func(context.Context, *domain.HTMLIssue) error { updates++; return nil },
-	}
-	markReviewedUseCase := application.NewHtmlIssueReviewedUseCase(repo)
-	handler := NewHandler(nil, nil, markReviewedUseCase, nil, nil, nil, nil, nil, nil, nil, nil)
-	router := gin.New()
-	router.Use(middleware.ErrorHandler())
-	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: auth.Principal{AgentID: 17, TenantID: 7}})
-
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPatch, "/accessibility/unreview/issues/5", nil))
-	if response.Code != http.StatusConflict {
-		t.Fatalf("unexpected status %d: %s", response.Code, response.Body.String())
-	}
-	if issue.Status() != domain.IssueStatusFixed || updates != 0 {
-		t.Fatalf("fixed issue changed after unreview request: status=%q updates=%d", issue.Status(), updates)
-	}
-}
-
 func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	fixedAt := time.Date(2026, time.November, 9, 12, 0, 0, 0, time.UTC)
 	issues := []*domain.HTMLIssue{
 		domain.RehydrateHTMLIssue(3, 10, "old_rule", "/html/body/p", domain.IssueStatusActive, domain.IssueSeveritySuggestion, 0, time.Time{}, map[string]any{"message": "existing"}, fixedAt, fixedAt),
-		domain.RehydrateHTMLIssue(4, 11, "new_rule", "/html/body/img", domain.IssueStatusMarkedAsReviewed, domain.IssueSeverityError, 17, fixedAt, map[string]any{"message": "new"}, fixedAt, fixedAt),
+		domain.RehydrateHTMLIssue(4, 11, "new_rule", "/html/body/img", domain.IssueStatusFixed, domain.IssueSeverityError, 17, fixedAt, map[string]any{"message": "new"}, fixedAt, fixedAt),
 	}
 	principal := auth.Principal{AgentID: 17, TenantID: 7}
 	scanUseCase := scanCourseUseCaseFunc(func(_ context.Context, gotPrincipal auth.Principal, courseID int64) ([]*domain.HTMLIssue, error) {
@@ -255,7 +205,7 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 		}
 		return issues, nil
 	})
-	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, nil, testCourseContentAuthorizer(), nil)
+	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, testCourseContentAuthorizer(), nil)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
@@ -279,7 +229,7 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 		t.Errorf("unexpected existing issue response: %+v", body.Issues[0])
 	}
 	if body.Issues[1]["id"] != float64(4) || body.Issues[1]["fixedBy"] != float64(principal.AgentID) || body.Issues[1]["fixedAt"] != fixedAt.Format(time.RFC3339) {
-		t.Errorf("unexpected reviewed issue response: %+v", body.Issues[1])
+		t.Errorf("unexpected fixed issue response: %+v", body.Issues[1])
 	}
 }
 
@@ -298,7 +248,7 @@ func TestScanCourseRouteChecksLMSReadPermissionBeforeJoiningScan(t *testing.T) {
 		scanRuns++
 		return nil, nil
 	})
-	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, nil, authorizer, nil)
+	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, authorizer, nil)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
@@ -332,7 +282,7 @@ func TestScanContentItemRouteReturnsRefreshedIssues(t *testing.T) {
 		}
 		return issues, nil
 	})
-	handler := NewHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, useCase)
+	handler := NewHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, useCase)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
@@ -356,7 +306,7 @@ func TestScanContentItemRouteReturnsRefreshedIssues(t *testing.T) {
 
 func TestScanContentItemRouteValidatesIDAndConfiguration(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	handler := NewHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	handler := NewHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: auth.Principal{AgentID: 17, TenantID: 7}})
@@ -387,7 +337,7 @@ func TestReportHistoryRouteReturnsSummariesAndSingleReportRouteIsAbsent(t *testi
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	authorizer := courseContentAuthorizerFunc(func(context.Context, auth.Principal, int64) (bool, error) { return true, nil })
-	handler := NewHandler(nil, useCase, nil, nil, nil, nil, nil, nil, nil, authorizer, nil)
+	handler := NewHandler(nil, useCase, nil, nil, nil, nil, nil, nil, authorizer, nil)
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
 	historyResponse := httptest.NewRecorder()
 	router.ServeHTTP(historyResponse, httptest.NewRequest(http.MethodGet, "/accessibility/courses/42/reports", nil))
@@ -427,7 +377,7 @@ func TestGetHTMLIssueContentRouteReturnsCurrentHTML(t *testing.T) {
 		}
 		return `<main><img src="image.png"></main>`, nil
 	}))
-	handler := NewHandler(nil, nil, nil, nil, getUseCase, nil, nil, nil, nil, nil, nil)
+	handler := NewHandler(nil, nil, nil, getUseCase, nil, nil, nil, nil, nil, nil)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})

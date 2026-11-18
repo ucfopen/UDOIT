@@ -64,7 +64,6 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 	oldIssue := domain.RehydrateHTMLIssue(3, 10, "old_rule", "/html/body/p", domain.IssueStatusActive, domain.IssueSeveritySuggestion, 0, time.Time{}, map[string]any{"message": "existing"}, time.Now(), time.Now())
 	newIssue := domain.RehydrateHTMLIssue(4, 11, "new_rule", "/html/body/img", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, map[string]any{"message": "new"}, time.Now(), time.Now())
 	fixedIssue := domain.RehydrateHTMLIssue(5, 11, "fixed_rule", "/html/body/a", domain.IssueStatusFixed, domain.IssueSeverityError, 17, time.Now(), map[string]any{"message": "fixed"}, time.Now(), time.Now())
-	reviewedIssue := domain.RehydrateHTMLIssue(6, 11, "reviewed_rule", "/html/body/p", domain.IssueStatusMarkedAsReviewed, domain.IssueSeveritySuggestion, 17, time.Now(), map[string]any{"message": "reviewed"}, time.Now(), time.Now())
 	var deletedContentIDs []int64
 	repository := &infrastructure.MockHTMLIssueRepository{
 		DeleteActiveByIDsFunc: func(_ context.Context, contentItemIDs []int64) error {
@@ -78,7 +77,7 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 			if courseID != 42 {
 				t.Fatalf("unexpected course ID: %d", courseID)
 			}
-			return []*domain.HTMLIssue{oldIssue, newIssue, fixedIssue, reviewedIssue}, nil
+			return []*domain.HTMLIssue{oldIssue, newIssue, fixedIssue}, nil
 		},
 	}
 	useCase := NewScanCourseUseCase(
@@ -113,8 +112,8 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 	if len(deletedContentIDs) != 1 || deletedContentIDs[0] != 11 {
 		t.Fatalf("active issues deleted for content item IDs %v, want [11]", deletedContentIDs)
 	}
-	if len(issues) != 4 || issues[0] != oldIssue || issues[1] != newIssue || issues[2] != fixedIssue || issues[3] != reviewedIssue {
-		t.Fatalf("expected active, newly scanned, fixed, and reviewed issues in scan state, got %+v", issues)
+	if len(issues) != 3 || issues[0] != oldIssue || issues[1] != newIssue || issues[2] != fixedIssue {
+		t.Fatalf("expected active, newly scanned, and fixed issues in scan state, got %+v", issues)
 	}
 	wantStages := []string{"synchronizing", "scanning", "saving"}
 	if len(stages) != len(wantStages) {

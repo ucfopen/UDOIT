@@ -22,8 +22,7 @@ type Handler struct {
 	scanCourseUseCase interface {
 		Execute(context.Context, sharedAuth.Principal, int64) ([]*domain.HTMLIssue, error)
 	}
-	markHtmlAsReviewedUseCase *application.MarkHtmlAsReviewedUseCase
-	getReportHistoryUseCase   interface {
+	getReportHistoryUseCase interface {
 		Execute(context.Context, application.GetReportHistoryQuery) ([]*domain.Report, error)
 	}
 	fixHTMLIssueUseCase            *application.FixHTMLIssueUseCase
@@ -51,7 +50,6 @@ func NewHandler(
 	getReportHistoryUseCase interface {
 		Execute(context.Context, application.GetReportHistoryQuery) ([]*domain.Report, error)
 	},
-	markHtmlAsReviewedUseCase *application.MarkHtmlAsReviewedUseCase,
 	fixHTMLIssueUseCase *application.FixHTMLIssueUseCase,
 	getHTMLIssueContentUseCase *application.GetHTMLIssueContentUseCase,
 	markFileAsReviewedUseCase *application.MarkFileAsReviewedUseCase,
@@ -68,7 +66,6 @@ func NewHandler(
 	handler := &Handler{
 		scanCourseUseCase:              scanCourseUseCase,
 		getReportHistoryUseCase:        getReportHistoryUseCase,
-		markHtmlAsReviewedUseCase:      markHtmlAsReviewedUseCase,
 		fixHTMLIssueUseCase:            fixHTMLIssueUseCase,
 		getHTMLIssueContentUseCase:     getHTMLIssueContentUseCase,
 		markFileAsReviewedUseCase:      markFileAsReviewedUseCase,
@@ -92,8 +89,6 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authenticator auth.Authent
 	rg.POST("/scan/courses/:courseId", h.handleScanCourse)
 	rg.POST("/scan/content-items/:contentItemId", h.handleScanContentItem)
 	rg.GET("/courses/:courseId/reports", h.handleGetReportHistory)
-	rg.PATCH("/mark-reviewed/issues/:id", h.handleMarkHTMLIssueAsReviewed)
-	rg.PATCH("/unreview/issues/:id", h.handleUnreviewHTMLIssue)
 	rg.POST("/issues/:id/html", h.handleFixHTMLIssue)
 	rg.GET("/issues/:id/html", h.handleGetHTMLIssueContent)
 	rg.PATCH("/mark-file-reviewed/issues/:id", h.handleMarkFileIssueAsReviewed)
@@ -482,56 +477,6 @@ func (h *Handler) handleScanContentItem(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, map[string]any{"contentItemId": contentItemID, "issues": serializeHTMLIssues(issues)})
-}
-
-func (h *Handler) handleMarkHTMLIssueAsReviewed(c *gin.Context) {
-	principal, ok := sharedAuth.GetPrincipal(c)
-	if !ok {
-		c.Error(apperr.Unauthorized())
-		return
-	}
-	issueIDParam := c.Param("id")
-	if issueIDParam == "" {
-		c.Error(apperr.Validation("issue ID is required"))
-		return
-	}
-	issueID, err := strconv.ParseInt(issueIDParam, 10, 64)
-	if err != nil {
-		c.Error(apperr.Validation("issue id must be a valid number"))
-		return
-	}
-
-	err = h.markHtmlAsReviewedUseCase.Execute(c.Request.Context(), application.MarkHTMLReviewedCommand{
-		UserID:  principal.AgentID,
-		IssueID: issueID,
-	})
-	if err != nil {
-		c.Error(err)
-		return
-	}
-
-	c.Status(200)
-}
-
-func (h *Handler) handleUnreviewHTMLIssue(c *gin.Context) {
-	principal, ok := sharedAuth.GetPrincipal(c)
-	if !ok {
-		c.Error(apperr.Unauthorized())
-		return
-	}
-	issueID, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || issueID <= 0 {
-		c.Error(apperr.Validation("Issue ID must be a valid positive integer"))
-		return
-	}
-	if err := h.markHtmlAsReviewedUseCase.Unreview(c.Request.Context(), application.MarkHTMLReviewedCommand{
-		UserID:  principal.AgentID,
-		IssueID: issueID,
-	}); err != nil {
-		c.Error(err)
-		return
-	}
-	c.Status(http.StatusNoContent)
 }
 
 func (h *Handler) handleMarkFileIssueAsReviewed(c *gin.Context) {

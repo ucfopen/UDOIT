@@ -28,10 +28,9 @@ func (r scanContentItemRefresher) UpdateContentHash(ctx context.Context, princip
 	return nil
 }
 
-func TestScanContentItemScansOnlyRequestedItemAndPreservesResolvedIssues(t *testing.T) {
+func TestScanContentItemScansOnlyRequestedItemAndPreservesFixedIssues(t *testing.T) {
 	principal := auth.Principal{AgentID: 17, TenantID: 7}
 	fixedIssue := domain.RehydrateHTMLIssue(5, 12, "fixed_rule", "/html/body/a", domain.IssueStatusFixed, domain.IssueSeverityError, 17, time.Now(), nil, time.Now(), time.Now())
-	reviewedIssue := domain.RehydrateHTMLIssue(6, 12, "reviewed_rule", "/html/body/p", domain.IssueStatusMarkedAsReviewed, domain.IssueSeveritySuggestion, 17, time.Now(), nil, time.Now(), time.Now())
 	newIssue := domain.NewHTMLIssue(12, "new_rule", "/html/body/img", domain.IssueStatusActive, domain.IssueSeverityError, map[string]any{"reason": "missing alt"})
 	var deletedContentIDs []int64
 	var createdIssues []*domain.HTMLIssue
@@ -51,7 +50,7 @@ func TestScanContentItemScansOnlyRequestedItemAndPreservesResolvedIssues(t *test
 			if contentItemID != 12 {
 				t.Fatalf("queried content item %d, want 12", contentItemID)
 			}
-			return []*domain.HTMLIssue{fixedIssue, reviewedIssue, newIssue}, nil
+			return []*domain.HTMLIssue{fixedIssue, newIssue}, nil
 		},
 	}
 	useCase := NewScanContentItemUseCase(
@@ -111,8 +110,8 @@ func TestScanContentItemScansOnlyRequestedItemAndPreservesResolvedIssues(t *test
 	if referencesRequest.CourseID != 42 || len(referencesRequest.ContentItemIDs) != 1 || referencesRequest.ContentItemIDs[0] != 12 || len(referencesRequest.References) != 1 {
 		t.Fatalf("unexpected file-reference refresh request: %+v", referencesRequest)
 	}
-	if len(issues) != 3 || issues[0] != fixedIssue || issues[1] != reviewedIssue || issues[2] != newIssue {
-		t.Fatalf("returned issues = %+v, want fixed, reviewed, and new issue", issues)
+	if len(issues) != 2 || issues[0] != fixedIssue || issues[1] != newIssue {
+		t.Fatalf("returned issues = %+v, want fixed and new issue", issues)
 	}
 }
 

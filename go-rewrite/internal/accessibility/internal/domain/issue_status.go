@@ -5,9 +5,8 @@ import "rewritetest/internal/shared/apperr"
 type IssueStatus string
 
 const (
-	IssueStatusActive           IssueStatus = "active"
-	IssueStatusFixed            IssueStatus = "fixed"
-	IssueStatusMarkedAsReviewed IssueStatus = "marked_as_reviewed"
+	IssueStatusActive IssueStatus = "active"
+	IssueStatusFixed  IssueStatus = "fixed"
 )
 
 func ParseIssueStatus(s string) (IssueStatus, error) {
@@ -16,8 +15,6 @@ func ParseIssueStatus(s string) (IssueStatus, error) {
 		return IssueStatusActive, nil
 	case "fixed":
 		return IssueStatusFixed, nil
-	case "marked_as_reviewed":
-		return IssueStatusMarkedAsReviewed, nil
 	default:
 		return "", apperr.New(apperr.CodeInternal, "Invalid issue status '"+s+"'")
 	}

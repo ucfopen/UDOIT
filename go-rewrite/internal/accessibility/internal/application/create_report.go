@@ -41,14 +41,12 @@ func (u *CreateReportUseCase) Execute(ctx context.Context, cmd CreateReportComma
 		return err
 	}
 
-	var errorCount, suggestionCount, fixedCount, resolvedCount int
+	var errorCount, suggestionCount, fixedCount int
 
 	for _, issue := range issues {
 		switch issue.Status() {
 		case domain.IssueStatusFixed:
 			fixedCount++
-		case domain.IssueStatusMarkedAsReviewed:
-			resolvedCount++
 		case domain.IssueStatusActive:
 			if issue.Severity() == domain.IssueSeverityError {
 				errorCount++
@@ -86,7 +84,7 @@ func (u *CreateReportUseCase) Execute(ctx context.Context, cmd CreateReportComma
 		cmd.ScannerVersion,
 		cmd.UserID,
 		fixedCount,
-		resolvedCount,
+		0,
 	)
 	_, err = u.reportRepository.Create(ctx, report)
 	if err != nil {

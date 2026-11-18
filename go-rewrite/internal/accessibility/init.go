@@ -64,9 +64,6 @@ func New(
 		lmsFileReferences,
 		contentScanner,
 	)
-	markHtmlAsReviewedUseCase := application.NewHtmlIssueReviewedUseCase(
-		htmlIssueRepository,
-	)
 	fixHTMLIssueUseCase := application.NewFixHTMLIssueUseCase(htmlIssueRepository, htmlContentUpdater)
 	getHTMLIssueContentUseCase := application.NewGetHTMLIssueContentUseCase(htmlIssueRepository, htmlContentRetriever)
 
@@ -91,7 +88,6 @@ func New(
 	handler := internal.NewHandler(
 		scanCourseUseCase,
 		application.NewGetReportHistoryUseCase(reportRepository),
-		markHtmlAsReviewedUseCase,
 		fixHTMLIssueUseCase,
 		getHTMLIssueContentUseCase,
 		markFileAsReviewedUseCase,

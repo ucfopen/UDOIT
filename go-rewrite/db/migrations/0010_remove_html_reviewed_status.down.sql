@@ -1,0 +1,1 @@
+-- No safe rollback: reviewed HTML issues are intentionally merged into fixed issues.
