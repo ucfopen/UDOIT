@@ -17,6 +17,14 @@ VALUES (
   sqlc.arg(content_resolved)
  );
 
+-- name: GetReportHistoryByCourseID :many
+SELECT id, course_id, course_scan_id, error_count, suggestion_count, file_count,
+       items_scanned, scan_rules, files_total, files_reviewed, files_pending_review,
+       scanner_version, scanned_by, content_fixed, content_resolved, created_at, updated_at
+FROM report
+WHERE course_id = sqlc.arg(course_id)
+ORDER BY created_at DESC, id DESC;
+
 -- name: GetCourseScanByID :one
 SELECT id, course_id, scanned_by, started_at, completed_at
 FROM course_scan

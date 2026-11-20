@@ -52,8 +52,8 @@ yarn-error.log
 *.env
 
 ###> sqlc ###
-# Ignore all generated sqlc Go files in rewrite modules
-go-rewrite/internal/**/infrastructure/sqlc/*.go
+# Ignore generated sqlc output directories in the rewrite
+go-rewrite/internal/**/sqlc/
 ###< sqlc ###
 
 ###> Tenant secrets ###
