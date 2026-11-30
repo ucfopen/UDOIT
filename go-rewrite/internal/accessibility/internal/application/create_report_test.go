@@ -69,7 +69,7 @@ func (r reportFileIssueRepository) Update(context.Context, *domain.FileIssue) er
 func TestCreateReportLinksReportToPersistedCourseScan(t *testing.T) {
 	issue := domain.RehydrateHTMLIssue(5, 10, "image_alt", "/html/body/img", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, nil, time.Now(), time.Now())
 	reports := &reportWriter{}
-	fileIssue, err := domain.RehydrateFileIssue(6, 90, nil, nil, time.Now(), time.Now())
+	fileIssue, err := domain.RehydrateFileIssue(6, 90, nil, nil, nil, time.Now(), time.Now())
 	if err != nil {
 		t.Fatalf("RehydrateFileIssue returned error: %v", err)
 	}

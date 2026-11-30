@@ -21,14 +21,13 @@ type replacementFileDataService struct {
 	revertErr           error
 }
 
-func (s *replacementFileDataService) GetFile(context.Context, int64) (lms.File, error) {
+func (s *replacementFileDataService) GetFile(_ context.Context, id int64) (lms.File, error) {
+	for _, file := range s.created {
+		if file.ID == id {
+			return file, nil
+		}
+	}
 	return s.file, nil
-}
-
-func (s *replacementFileDataService) GetFilesByCourse(context.Context, int64) ([]lms.File, error) {
-	files := []lms.File{s.file}
-	files = append(files, s.created...)
-	return files, nil
 }
 
 func (s *replacementFileDataService) RevertFileReplacement(_ context.Context, _ auth.Principal, _ lms.Course, replacement, original lms.File) error {
@@ -41,11 +40,10 @@ func (s *replacementFileDataService) GetCourse(context.Context, int64) (lms.Cour
 	return s.course, nil
 }
 
-func (s *replacementFileDataService) CreateReplacementFile(_ context.Context, courseID, originalFileID int64, uploaded lms.UploadedFile) (lms.File, error) {
+func (s *replacementFileDataService) CreateReplacementFile(_ context.Context, courseID int64, uploaded lms.UploadedFile) (lms.File, error) {
 	created := lms.File{
 		ID: int64(100 + len(s.created)), CourseID: courseID, IsReplacement: true, FileName: uploaded.FileName,
-		ReplacesFileID: &originalFileID,
-		FileType:       uploaded.FileType, UpdatedAt: uploaded.UpdatedAt, FileSize: uploaded.FileSize,
+		FileType: uploaded.FileType, UpdatedAt: uploaded.UpdatedAt, FileSize: uploaded.FileSize,
 		DownloadURL: uploaded.DownloadURL, ExternalID: uploaded.ExternalID, ExternalData: uploaded.ExternalData,
 	}
 	s.created = append(s.created, created)
@@ -75,7 +73,7 @@ func (u *replacementFileUploader) CompleteFileUpload(_ context.Context, request 
 }
 
 func replacementContext() (*domain.FileIssue, lms.File, lms.Course, auth.Principal) {
-	issue, err := domain.RehydrateFileIssue(9, 34, nil, nil, time.Now(), time.Now())
+	issue, err := domain.RehydrateFileIssue(9, 34, nil, nil, nil, time.Now(), time.Now())
 	if err != nil {
 		panic(err)
 	}
@@ -223,11 +221,11 @@ func TestCompleteFileReplacementCreatesSeparateResolvedFile(t *testing.T) {
 	if got.ID != 100 || len(dataService.created) != 1 || dataService.created[0].ID == file.ID {
 		t.Fatalf("replacement should be a separate persisted file record: old=%+v created=%+v result=%+v", file, dataService.created, got)
 	}
-	if got.ReplacesFileID == nil || *got.ReplacesFileID != file.ID {
-		t.Fatalf("replacement should retain the original file ID, original=%d replacement=%+v", file.ID, got)
-	}
 	if updatedIssue != issue || !updatedIssue.IsReviewed() {
 		t.Fatalf("original file issue should be marked reviewed: %+v", updatedIssue)
+	}
+	if replacementID, exists := updatedIssue.ReplacementFileID(); !exists || replacementID != got.ID {
+		t.Fatalf("original file issue should point to replacement ID %d, got %d exists=%t", got.ID, replacementID, exists)
 	}
 	if reviewerID, err := updatedIssue.ReviewerID(); err != nil || reviewerID != principal.AgentID {
 		t.Fatalf("unexpected reviewer recorded on original issue: id=%d err=%v", reviewerID, err)
@@ -282,8 +280,10 @@ func TestRevertFileReplacementRestoresReferencesAndUnreviewsOriginal(t *testing.
 	if err := issue.Review(principal.AgentID, time.Now()); err != nil {
 		t.Fatalf("mark original reviewed: %v", err)
 	}
-	replacesFileID := original.ID
-	replacement := lms.File{ID: 55, CourseID: course.ID, IsReplacement: true, ReplacesFileID: &replacesFileID, ExternalID: "file:55"}
+	replacement := lms.File{ID: 55, CourseID: course.ID, IsReplacement: true, ExternalID: "file:55"}
+	if err := issue.SetReplacementFileID(replacement.ID); err != nil {
+		t.Fatalf("set replacement file ID: %v", err)
+	}
 	dataService := &replacementFileDataService{file: original, course: course, created: []lms.File{replacement}}
 	var updatedIssue *domain.FileIssue
 	issueReader := &infrastructure.MockFileIssueRepository{
@@ -308,14 +308,16 @@ func TestRevertFileReplacementRestoresReferencesAndUnreviewsOriginal(t *testing.
 	if updatedIssue != issue || updatedIssue.IsReviewed() {
 		t.Fatalf("original file issue should be persisted as unreviewed: %+v", updatedIssue)
 	}
+	if replacementID, exists := updatedIssue.ReplacementFileID(); exists {
+		t.Fatalf("reverted issue should clear replacement association, got %d", replacementID)
+	}
 }
 
 func TestRevertFileReplacementRejectsUnreviewedOriginal(t *testing.T) {
 	issue, original, course, principal := replacementContext()
-	replacesFileID := original.ID
 	dataService := &replacementFileDataService{
 		file: original, course: course,
-		created: []lms.File{{ID: 55, CourseID: course.ID, IsReplacement: true, ReplacesFileID: &replacesFileID}},
+		created: []lms.File{{ID: 55, CourseID: course.ID, IsReplacement: true}},
 	}
 	useCase := NewRevertFileReplacementUseCase(
 		&infrastructure.MockFileIssueRepository{GetByIDFunc: func(context.Context, int64) (*domain.FileIssue, error) { return issue, nil }},
@@ -334,10 +336,12 @@ func TestRevertFileReplacementLeavesIssueReviewedWhenProviderFails(t *testing.T)
 	if err := issue.Review(principal.AgentID, time.Now()); err != nil {
 		t.Fatalf("mark original reviewed: %v", err)
 	}
-	replacesFileID := original.ID
+	if err := issue.SetReplacementFileID(55); err != nil {
+		t.Fatalf("set replacement file ID: %v", err)
+	}
 	dataService := &replacementFileDataService{
 		file: original, course: course, revertErr: errors.New("Canvas update failed"),
-		created: []lms.File{{ID: 55, CourseID: course.ID, IsReplacement: true, ReplacesFileID: &replacesFileID}},
+		created: []lms.File{{ID: 55, CourseID: course.ID, IsReplacement: true}},
 	}
 	updated := false
 	issueReader := &infrastructure.MockFileIssueRepository{

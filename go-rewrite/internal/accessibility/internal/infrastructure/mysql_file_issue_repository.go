@@ -70,6 +70,7 @@ func (r *MySQLFileIssueRepository) GetByID(ctx context.Context, ID int64) (*doma
 
 	var reviewerID *int64
 	var reviewedOn *time.Time
+	var replacementFileID *int64
 
 	if issue.ReviewerID.Valid {
 		reviewerID = &issue.ReviewerID.Int64
@@ -77,12 +78,16 @@ func (r *MySQLFileIssueRepository) GetByID(ctx context.Context, ID int64) (*doma
 	if issue.ReviewedOn.Valid {
 		reviewedOn = &issue.ReviewedOn.Time
 	}
+	if issue.ReplacementFileID.Valid {
+		replacementFileID = &issue.ReplacementFileID.Int64
+	}
 
 	rehydratedFileIssue, err := domain.RehydrateFileIssue(
 		int64(issue.ID),
 		int64(issue.FileID),
 		reviewerID,
 		reviewedOn,
+		replacementFileID,
 		issue.CreatedAt,
 		issue.UpdatedAt,
 	)
@@ -102,13 +107,17 @@ func (r *MySQLFileIssueRepository) GetByCourseID(ctx context.Context, courseID i
 	for _, row := range rows {
 		var reviewerID *int64
 		var reviewedOn *time.Time
+		var replacementFileID *int64
 		if row.ReviewerID.Valid {
 			reviewerID = &row.ReviewerID.Int64
 		}
 		if row.ReviewedOn.Valid {
 			reviewedOn = &row.ReviewedOn.Time
 		}
-		issue, err := domain.RehydrateFileIssue(int64(row.ID), int64(row.FileID), reviewerID, reviewedOn, row.CreatedAt, row.UpdatedAt)
+		if row.ReplacementFileID.Valid {
+			replacementFileID = &row.ReplacementFileID.Int64
+		}
+		issue, err := domain.RehydrateFileIssue(int64(row.ID), int64(row.FileID), reviewerID, reviewedOn, replacementFileID, row.CreatedAt, row.UpdatedAt)
 		if err != nil {
 			return nil, err
 		}
@@ -120,17 +129,22 @@ func (r *MySQLFileIssueRepository) GetByCourseID(ctx context.Context, courseID i
 func (r *MySQLFileIssueRepository) Update(ctx context.Context, issue *domain.FileIssue) error {
 	reviewerID := sql.NullInt64{}
 	reviewedOn := sql.NullTime{}
+	replacementFileID := sql.NullInt64{}
 	if issue.IsReviewed() {
 		reviewerID = sql.NullInt64{Int64: issue.ReviewerIDValue(), Valid: true}
 		reviewedOn = sql.NullTime{Time: issue.ReviewedOnValue(), Valid: true}
 	}
+	if fileID, exists := issue.ReplacementFileID(); exists {
+		replacementFileID = sql.NullInt64{Int64: fileID, Valid: true}
+	}
 	return r.queries.MarkFileReviewed(
 		ctx,
 		accessibilitysqlc.MarkFileReviewedParams{
-			ID:         uint64(issue.ID()),
-			ReviewerID: reviewerID,
-			ReviewedOn: reviewedOn,
-			UpdatedAt:  issue.UpdatedAt(),
+			ID:                uint64(issue.ID()),
+			ReviewerID:        reviewerID,
+			ReviewedOn:        reviewedOn,
+			ReplacementFileID: replacementFileID,
+			UpdatedAt:         issue.UpdatedAt(),
 		},
 	)
 }

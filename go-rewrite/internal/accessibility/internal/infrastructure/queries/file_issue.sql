@@ -1,16 +1,16 @@
 -- name: GetFileIssueByID :one
-SELECT id, file_id, reviewer_id, reviewed_on, created_at, updated_at
+SELECT id, file_id, reviewer_id, reviewed_on, replacement_file_id, created_at, updated_at
 FROM file_issue
 WHERE id = sqlc.arg('id');
 
 -- name: GetFileIssuesByCourseID :many
-SELECT fi.id, fi.file_id, fi.reviewer_id, fi.reviewed_on, fi.created_at, fi.updated_at
+SELECT fi.id, fi.file_id, fi.reviewer_id, fi.reviewed_on, fi.replacement_file_id, fi.created_at, fi.updated_at
 FROM file_issue fi
 JOIN file_item f ON f.id = fi.file_id
 WHERE f.course_id = sqlc.arg('course_id');
 
 -- name: GetFileIssuesByCourseIDForDashboard :many
-SELECT fi.id, fi.file_id, fi.reviewer_id, fi.reviewed_on, fi.created_at, fi.updated_at
+SELECT fi.id, fi.file_id, fi.reviewer_id, fi.reviewed_on, fi.replacement_file_id, fi.created_at, fi.updated_at
 FROM file_issue fi
 JOIN file_item f ON f.id = fi.file_id
 WHERE f.course_id = sqlc.arg('course_id')
@@ -46,5 +46,6 @@ UPDATE file_issue
 SET
     reviewer_id = sqlc.arg('reviewer_id'),
     reviewed_on = sqlc.arg('reviewed_on'),
+    replacement_file_id = sqlc.arg('replacement_file_id'),
     updated_at = sqlc.arg('updated_at')
 WHERE id = sqlc.arg('id');

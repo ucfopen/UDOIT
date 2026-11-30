@@ -9,7 +9,7 @@ import (
 	"rewritetest/internal/lms/internal/storage"
 )
 
-func TestCreateReplacementFileRetainsOriginalLinkAcrossSync(t *testing.T) {
+func TestCreateReplacementFileRetainsReplacementMarkerAcrossSync(t *testing.T) {
 	store := storage.NewMapMockStore()
 	service, err := lms.NewService(lms.Config{
 		Store:        store,
@@ -29,12 +29,7 @@ func TestCreateReplacementFileRetainsOriginalLinkAcrossSync(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("SyncFilesForCourse original returned error: %v", err)
 	}
-	originals, err := service.GetFilesByCourse(context.Background(), 12)
-	if err != nil {
-		t.Fatalf("GetFilesByCourse original returned error: %v", err)
-	}
-	originalFileID := originals[0].ID
-	replacement, err := service.CreateReplacementFile(context.Background(), 12, originalFileID, lms.UploadedFile{
+	replacement, err := service.CreateReplacementFile(context.Background(), 12, lms.UploadedFile{
 		FileName: "accessible.pdf", ExternalID: "file:55",
 	})
 	if err != nil {
@@ -42,9 +37,6 @@ func TestCreateReplacementFileRetainsOriginalLinkAcrossSync(t *testing.T) {
 	}
 	if !replacement.IsReplacement {
 		t.Fatalf("replacement marker was not set: %+v", replacement)
-	}
-	if replacement.ReplacesFileID == nil || *replacement.ReplacesFileID != originalFileID {
-		t.Fatalf("replacement source link was not set: %+v", replacement)
 	}
 
 	if err = service.SyncFilesForCourse(context.Background(), 12, []lms.FileSyncInput{{
@@ -64,8 +56,5 @@ func TestCreateReplacementFileRetainsOriginalLinkAcrossSync(t *testing.T) {
 	}
 	if syncedReplacement == nil || !syncedReplacement.IsReplacement {
 		t.Fatalf("replacement marker should survive LMS sync, got %+v", files)
-	}
-	if syncedReplacement.ReplacesFileID == nil || *syncedReplacement.ReplacesFileID != originalFileID {
-		t.Fatalf("replacement source link should survive LMS sync, got %+v", syncedReplacement)
 	}
 }

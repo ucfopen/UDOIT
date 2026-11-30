@@ -13,11 +13,12 @@ type review struct {
 }
 
 type FileIssue struct {
-	id        int64
-	fileID    int64
-	review    *review
-	createdAt time.Time
-	updatedAt time.Time
+	id                int64
+	fileID            int64
+	replacementFileID *int64
+	review            *review
+	createdAt         time.Time
+	updatedAt         time.Time
 }
 
 func NewFileIssue(fileID, reviewerID int64, reviewedOn time.Time) *FileIssue {
@@ -37,6 +38,7 @@ func RehydrateFileIssue(
 	fileID int64,
 	reviewerID *int64,
 	reviewedOn *time.Time,
+	replacementFileID *int64,
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (*FileIssue, error) {
@@ -56,6 +58,9 @@ func RehydrateFileIssue(
 			reviewerID: *reviewerID,
 			reviewedOn: *reviewedOn,
 		}
+	}
+	if replacementFileID != nil {
+		fileIssue.replacementFileID = replacementFileID
 	}
 
 	return fileIssue, nil
@@ -80,7 +85,24 @@ func (f *FileIssue) Review(reviewerID int64, reviewedOn time.Time) error {
 
 func (f *FileIssue) Unreview() {
 	f.review = nil
+	f.replacementFileID = nil
 	f.updatedAt = time.Now()
+}
+
+func (f *FileIssue) SetReplacementFileID(fileID int64) error {
+	if fileID <= 0 {
+		return apperr.Validation("Replacement file ID must be positive")
+	}
+	f.replacementFileID = &fileID
+	f.updatedAt = time.Now()
+	return nil
+}
+
+func (f *FileIssue) ReplacementFileID() (int64, bool) {
+	if f.replacementFileID == nil {
+		return 0, false
+	}
+	return *f.replacementFileID, true
 }
 
 func (f *FileIssue) ReviewedOn() (time.Time, error) {

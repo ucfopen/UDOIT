@@ -193,8 +193,7 @@ func NewMapMockStore() *MockStore {
 				existing := files[key]
 				files[key] = record.File{
 					ID: key, CourseID: courseID, IsReplacement: existing.IsReplacement || input.IsReplacement,
-					ReplacesFileID: firstReplacementSource(existing.ReplacesFileID, input.ReplacesFileID),
-					FileName:       input.FileName, FileType: input.FileType, UpdatedAt: input.UpdatedAt,
+					FileName: input.FileName, FileType: input.FileType, UpdatedAt: input.UpdatedAt,
 					FileSize: input.FileSize, DownloadURL: input.DownloadURL,
 					ExternalID: input.ExternalID, ExternalData: input.ExternalData,
 				}
@@ -235,11 +234,4 @@ func NewMapMockStore() *MockStore {
 			return course, nil
 		},
 	}
-}
-
-func firstReplacementSource(existing, incoming *int64) *int64 {
-	if existing != nil {
-		return existing
-	}
-	return incoming
 }

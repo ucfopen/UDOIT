@@ -20,8 +20,7 @@ type FileIssueReader interface {
 
 type FileDataService interface {
 	GetFile(context.Context, int64) (lms.File, error)
-	GetFilesByCourse(context.Context, int64) ([]lms.File, error)
-	CreateReplacementFile(context.Context, int64, int64, lms.UploadedFile) (lms.File, error)
+	CreateReplacementFile(context.Context, int64, lms.UploadedFile) (lms.File, error)
 	RevertFileReplacement(context.Context, auth.Principal, lms.Course, lms.File, lms.File) error
 }
 
@@ -158,6 +157,9 @@ func (u *CompleteFileReplacementUseCase) Execute(ctx context.Context, cmd Comple
 	if file.ID != session.FileID {
 		return lms.File{}, apperr.New(apperr.CodeNotFound, "Upload session not found")
 	}
+	if issue.IsReviewed() {
+		return lms.File{}, apperr.New(apperr.CodeConflict, "File issue already has an active replacement")
+	}
 
 	uploadedFile, err := u.fileUploader.CompleteFileUpload(ctx, lms.CompleteFileUploadRequest{
 		Principal:      cmd.Principal,
@@ -169,12 +171,17 @@ func (u *CompleteFileReplacementUseCase) Execute(ctx context.Context, cmd Comple
 	if err != nil {
 		return lms.File{}, err
 	}
-	newFile, err := u.fileDataService.CreateReplacementFile(ctx, course.ID, file.ID, uploadedFile)
+	newFile, err := u.fileDataService.CreateReplacementFile(ctx, course.ID, uploadedFile)
 	if err != nil {
 		return lms.File{}, err
 	}
 
-	issue.Review(session.UserID, time.Now())
+	if err := issue.SetReplacementFileID(newFile.ID); err != nil {
+		return lms.File{}, err
+	}
+	if err := issue.Review(session.UserID, time.Now()); err != nil {
+		return lms.File{}, err
+	}
 	if err := u.fileIssueReader.Update(ctx, issue); err != nil {
 		return lms.File{}, err
 	}
@@ -220,20 +227,15 @@ func (u *RevertFileReplacementUseCase) Execute(ctx context.Context, cmd RevertFi
 		return lms.File{}, apperr.New(apperr.CodeConflict, "A replacement file cannot be reverted as the original")
 	}
 
-	replacementFiles, err := u.fileDataService.GetFilesByCourse(ctx, course.ID)
+	replacementID, exists := issue.ReplacementFileID()
+	if !exists {
+		return lms.File{}, apperr.New(apperr.CodeConflict, "File issue does not have an active replacement")
+	}
+	replacement, err := u.fileDataService.GetFile(ctx, replacementID)
 	if err != nil {
 		return lms.File{}, err
 	}
-	var replacement lms.File
-	for _, candidate := range replacementFiles {
-		if candidate.IsReplacement && candidate.ReplacesFileID != nil && *candidate.ReplacesFileID == original.ID {
-			if replacement.ID != 0 {
-				return lms.File{}, apperr.Internal("Multiple replacement files reference the same original file")
-			}
-			replacement = candidate
-		}
-	}
-	if replacement.ID == 0 {
+	if !replacement.IsReplacement || replacement.CourseID != course.ID || replacement.ID == original.ID {
 		return lms.File{}, apperr.New(apperr.CodeNotFound, "Replacement file not found")
 	}
 
