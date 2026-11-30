@@ -20,7 +20,7 @@ type FileIssueReader interface {
 
 type FileDataService interface {
 	GetFile(context.Context, int64) (lms.File, error)
-	CreateReplacementFile(context.Context, int64, lms.UploadedFile) (lms.File, error)
+	CreateReplacementFile(context.Context, int64, int64, lms.UploadedFile) (lms.File, error)
 }
 
 type CourseRetriever interface {
@@ -167,11 +167,11 @@ func (u *CompleteFileReplacementUseCase) Execute(ctx context.Context, cmd Comple
 	if err != nil {
 		return lms.File{}, err
 	}
-	newFile, err := u.fileDataService.CreateReplacementFile(ctx, course.ID, uploadedFile)
+	newFile, err := u.fileDataService.CreateReplacementFile(ctx, course.ID, file.ID, uploadedFile)
 	if err != nil {
 		return lms.File{}, err
 	}
-	
+
 	issue.Review(session.UserID, time.Now())
 	if err := u.fileIssueReader.Update(ctx, issue); err != nil {
 		return lms.File{}, err

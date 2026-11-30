@@ -9,7 +9,7 @@ import (
 	"rewritetest/internal/lms/internal/storage"
 )
 
-func TestCreateReplacementFileRetainsReplacementMarkerAcrossSync(t *testing.T) {
+func TestCreateReplacementFileRetainsOriginalLinkAcrossSync(t *testing.T) {
 	store := storage.NewMapMockStore()
 	service, err := lms.NewService(lms.Config{
 		Store:        store,
@@ -24,7 +24,17 @@ func TestCreateReplacementFileRetainsReplacementMarkerAcrossSync(t *testing.T) {
 		t.Fatalf("NewService returned error: %v", err)
 	}
 
-	replacement, err := service.CreateReplacementFile(context.Background(), 12, lms.UploadedFile{
+	if err := service.SyncFilesForCourse(context.Background(), 12, []lms.FileSyncInput{{
+		FileName: "original.pdf", ExternalID: "file:34",
+	}}); err != nil {
+		t.Fatalf("SyncFilesForCourse original returned error: %v", err)
+	}
+	originals, err := service.GetFilesByCourse(context.Background(), 12)
+	if err != nil {
+		t.Fatalf("GetFilesByCourse original returned error: %v", err)
+	}
+	originalFileID := originals[0].ID
+	replacement, err := service.CreateReplacementFile(context.Background(), 12, originalFileID, lms.UploadedFile{
 		FileName: "accessible.pdf", ExternalID: "file:55",
 	})
 	if err != nil {
@@ -32,6 +42,9 @@ func TestCreateReplacementFileRetainsReplacementMarkerAcrossSync(t *testing.T) {
 	}
 	if !replacement.IsReplacement {
 		t.Fatalf("replacement marker was not set: %+v", replacement)
+	}
+	if replacement.ReplacesFileID == nil || *replacement.ReplacesFileID != originalFileID {
+		t.Fatalf("replacement source link was not set: %+v", replacement)
 	}
 
 	if err = service.SyncFilesForCourse(context.Background(), 12, []lms.FileSyncInput{{
@@ -43,7 +56,16 @@ func TestCreateReplacementFileRetainsReplacementMarkerAcrossSync(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetFilesByCourse returned error: %v", err)
 	}
-	if len(files) != 1 || !files[0].IsReplacement {
+	var syncedReplacement *lms.File
+	for i := range files {
+		if files[i].ExternalID == "file:55" {
+			syncedReplacement = &files[i]
+		}
+	}
+	if syncedReplacement == nil || !syncedReplacement.IsReplacement {
 		t.Fatalf("replacement marker should survive LMS sync, got %+v", files)
+	}
+	if syncedReplacement.ReplacesFileID == nil || *syncedReplacement.ReplacesFileID != originalFileID {
+		t.Fatalf("replacement source link should survive LMS sync, got %+v", syncedReplacement)
 	}
 }

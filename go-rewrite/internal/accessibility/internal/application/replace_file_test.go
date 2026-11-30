@@ -26,10 +26,11 @@ func (s *replacementFileDataService) GetCourse(context.Context, int64) (lms.Cour
 	return s.course, nil
 }
 
-func (s *replacementFileDataService) CreateReplacementFile(_ context.Context, courseID int64, uploaded lms.UploadedFile) (lms.File, error) {
+func (s *replacementFileDataService) CreateReplacementFile(_ context.Context, courseID, originalFileID int64, uploaded lms.UploadedFile) (lms.File, error) {
 	created := lms.File{
 		ID: int64(100 + len(s.created)), CourseID: courseID, IsReplacement: true, FileName: uploaded.FileName,
-		FileType: uploaded.FileType, UpdatedAt: uploaded.UpdatedAt, FileSize: uploaded.FileSize,
+		ReplacesFileID: &originalFileID,
+		FileType:       uploaded.FileType, UpdatedAt: uploaded.UpdatedAt, FileSize: uploaded.FileSize,
 		DownloadURL: uploaded.DownloadURL, ExternalID: uploaded.ExternalID, ExternalData: uploaded.ExternalData,
 	}
 	s.created = append(s.created, created)
@@ -206,6 +207,9 @@ func TestCompleteFileReplacementCreatesSeparateResolvedFile(t *testing.T) {
 	}
 	if got.ID != 100 || len(dataService.created) != 1 || dataService.created[0].ID == file.ID {
 		t.Fatalf("replacement should be a separate persisted file record: old=%+v created=%+v result=%+v", file, dataService.created, got)
+	}
+	if got.ReplacesFileID == nil || *got.ReplacesFileID != file.ID {
+		t.Fatalf("replacement should retain the original file ID, original=%d replacement=%+v", file.ID, got)
 	}
 	if updatedIssue != issue || !updatedIssue.IsReviewed() {
 		t.Fatalf("original file issue should be marked reviewed: %+v", updatedIssue)

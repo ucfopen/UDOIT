@@ -193,7 +193,8 @@ func NewMapMockStore() *MockStore {
 				existing := files[key]
 				files[key] = record.File{
 					ID: key, CourseID: courseID, IsReplacement: existing.IsReplacement || input.IsReplacement,
-					FileName: input.FileName, FileType: input.FileType, UpdatedAt: input.UpdatedAt,
+					ReplacesFileID: firstReplacementSource(existing.ReplacesFileID, input.ReplacesFileID),
+					FileName:       input.FileName, FileType: input.FileType, UpdatedAt: input.UpdatedAt,
 					FileSize: input.FileSize, DownloadURL: input.DownloadURL,
 					ExternalID: input.ExternalID, ExternalData: input.ExternalData,
 				}
@@ -208,6 +209,10 @@ func NewMapMockStore() *MockStore {
 				}
 			}
 			return result, nil
+		},
+		FileByIDFunc: func(_ context.Context, fileID int64) (record.File, bool, error) {
+			file, ok := files[fileID]
+			return file, ok, nil
 		},
 		CourseByIDFunc: func(_ context.Context, id int64) (record.Course, bool, error) {
 			course, ok := courses[id]
@@ -230,4 +235,11 @@ func NewMapMockStore() *MockStore {
 			return course, nil
 		},
 	}
+}
+
+func firstReplacementSource(existing, incoming *int64) *int64 {
+	if existing != nil {
+		return existing
+	}
+	return incoming
 }
