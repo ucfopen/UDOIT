@@ -18,10 +18,25 @@ func (f scanCourseDataServiceFunc) SynchronizeCourse(ctx context.Context, princi
 	return f(ctx, principal, courseID, snapshots)
 }
 
-type scanCourseReferenceServiceFunc func(context.Context, auth.Principal, lms.AddFileReferencesRequest) error
+type scanCourseReferenceServiceFunc func(context.Context, auth.Principal, int64, []lms.FileReferenceInput) ([]lms.ResolvedFileReference, error)
 
-func (f scanCourseReferenceServiceFunc) AddFileReferences(ctx context.Context, principal auth.Principal, request lms.AddFileReferencesRequest) error {
-	return f(ctx, principal, request)
+func (f scanCourseReferenceServiceFunc) ResolveFileReferences(ctx context.Context, principal auth.Principal, courseID int64, references []lms.FileReferenceInput) ([]lms.ResolvedFileReference, error) {
+	return f(ctx, principal, courseID, references)
+}
+
+type scanCourseFileReferenceRepository struct{ saved []*domain.FileReference }
+
+func (r *scanCourseFileReferenceRepository) ReplaceForContentItems(_ context.Context, _ []int64, refs []*domain.FileReference) error {
+	r.saved = append([]*domain.FileReference(nil), refs...)
+	return nil
+}
+
+func (*scanCourseFileReferenceRepository) GetByFileID(context.Context, int64) ([]*domain.FileReference, error) {
+	return nil, nil
+}
+
+func (*scanCourseFileReferenceRepository) GetByContentItemID(context.Context, int64) ([]*domain.FileReference, error) {
+	return nil, nil
 }
 
 type scanCourseScannerFunc func(context.Context, []domain.ScanItem) (domain.ScanContentResult, error)
@@ -33,7 +48,9 @@ func (f scanCourseScannerFunc) ScanContent(ctx context.Context, items []domain.S
 type scanCourseFileIssueRepository struct{}
 
 func (scanCourseFileIssueRepository) SyncForCourse(context.Context, int64, []int64) error { return nil }
-func (scanCourseFileIssueRepository) DeleteByFileID(context.Context, int64) error         { return nil }
+
+func (scanCourseFileIssueRepository) DeleteByFileID(context.Context, int64) error { return nil }
+
 func (scanCourseFileIssueRepository) GetByID(context.Context, int64) (*domain.FileIssue, error) {
 	return nil, nil
 }
@@ -41,6 +58,7 @@ func (scanCourseFileIssueRepository) GetByID(context.Context, int64) (*domain.Fi
 func (scanCourseFileIssueRepository) GetByFileID(context.Context, int64) (*domain.FileIssue, error) {
 	return nil, nil
 }
+
 func (scanCourseFileIssueRepository) GetByCourseID(context.Context, int64) ([]*domain.FileIssue, error) {
 	return nil, nil
 }
@@ -61,9 +79,11 @@ func (r *scanCourseSnapshots) GetByCourseID(context.Context, int64) (map[int64]d
 	}
 	return r.current, nil
 }
+
 func (r *scanCourseSnapshots) GetByContentItemID(context.Context, int64) (domain.ContentScanSnapshot, bool, error) {
 	return domain.ContentScanSnapshot{}, false, nil
 }
+
 func (r *scanCourseSnapshots) SaveMany(_ context.Context, snapshots []domain.ContentScanSnapshot) error {
 	r.saved = append(r.saved, snapshots...)
 	return nil
@@ -103,7 +123,10 @@ func TestScanCourseSkipsScannerForMatchingHashAndRefreshesProviderSnapshot(t *te
 				ID: 21, HTML: html, HTMLFetched: true, Snapshot: map[string]any{"version": "new"},
 			}}}, nil
 		}),
-		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, lms.AddFileReferencesRequest) error { return nil }),
+		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, int64, []lms.FileReferenceInput) ([]lms.ResolvedFileReference, error) {
+			return nil, nil
+		}),
+		&scanCourseFileReferenceRepository{},
 		scanCourseScannerFunc(func(context.Context, []domain.ScanItem) (domain.ScanContentResult, error) {
 			scannerCalls++
 			return domain.ScanContentResult{}, nil
@@ -126,6 +149,7 @@ func TestScanCourseSkipsScannerForMatchingHashAndRefreshesProviderSnapshot(t *te
 		t.Fatalf("saved snapshot = %+v, want new provider data and original scan date", snapshotRepository.saved)
 	}
 }
+
 func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 	oldIssue := domain.RehydrateHTMLIssue(3, 10, "old_rule", "/html/body/p", domain.IssueStatusActive, domain.IssueSeveritySuggestion, 0, time.Time{}, map[string]any{"message": "existing"}, time.Now(), time.Now())
 	newIssue := domain.RehydrateHTMLIssue(4, 11, "new_rule", "/html/body/img", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, map[string]any{"message": "new"}, time.Now(), time.Now())
@@ -152,7 +176,10 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 		scanCourseDataServiceFunc(func(context.Context, auth.Principal, int64, map[int64]map[string]any) (lms.CourseSynchronization, error) {
 			return lms.CourseSynchronization{Contents: []lms.ScannableContent{{ID: 11, HTML: "<img>", HTMLFetched: true}}}, nil
 		}),
-		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, lms.AddFileReferencesRequest) error { return nil }),
+		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, int64, []lms.FileReferenceInput) ([]lms.ResolvedFileReference, error) {
+			return nil, nil
+		}),
+		&scanCourseFileReferenceRepository{},
 		scanCourseScannerFunc(func(context.Context, []domain.ScanItem) (domain.ScanContentResult, error) {
 			return domain.ScanContentResult{Issues: []domain.ScanResult{{
 				ContentItemID: 11, ScanRule: "new_rule", ContentXPath: "/html/body/img",
@@ -207,7 +234,10 @@ func TestScanCourseDoesNotCompleteWhenReportCreationFails(t *testing.T) {
 		scanCourseDataServiceFunc(func(context.Context, auth.Principal, int64, map[int64]map[string]any) (lms.CourseSynchronization, error) {
 			return lms.CourseSynchronization{}, nil
 		}),
-		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, lms.AddFileReferencesRequest) error { return nil }),
+		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, int64, []lms.FileReferenceInput) ([]lms.ResolvedFileReference, error) {
+			return nil, nil
+		}),
+		&scanCourseFileReferenceRepository{},
 		scanCourseScannerFunc(func(context.Context, []domain.ScanItem) (domain.ScanContentResult, error) {
 			return domain.ScanContentResult{}, nil
 		}),

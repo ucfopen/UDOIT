@@ -15,11 +15,12 @@ type LMSContentRefresher interface {
 }
 
 type ScanContentItemUseCase struct {
-	issueRepository  domain.HTMLIssueRepository
-	contentRefresher LMSContentRefresher
-	fileReferences   LMSFileReferenceService
-	scanner          domain.Scanner
-	contentSnapshots domain.ContentScanSnapshotRepository
+	issueRepository         domain.HTMLIssueRepository
+	contentRefresher        LMSContentRefresher
+	fileReferences          LMSFileReferenceService
+	fileReferenceRepository domain.FileReferenceRepository
+	scanner                 domain.Scanner
+	contentSnapshots        domain.ContentScanSnapshotRepository
 }
 
 type ScanContentItemCommand struct {
@@ -31,15 +32,17 @@ func NewScanContentItemUseCase(
 	issueRepository domain.HTMLIssueRepository,
 	contentRefresher LMSContentRefresher,
 	fileReferences LMSFileReferenceService,
+	fileReferenceRepository domain.FileReferenceRepository,
 	scanner domain.Scanner,
 	contentSnapshots domain.ContentScanSnapshotRepository,
 ) *ScanContentItemUseCase {
 	return &ScanContentItemUseCase{
-		issueRepository:  issueRepository,
-		contentRefresher: contentRefresher,
-		fileReferences:   fileReferences,
-		scanner:          scanner,
-		contentSnapshots: contentSnapshots,
+		issueRepository:         issueRepository,
+		contentRefresher:        contentRefresher,
+		fileReferences:          fileReferences,
+		fileReferenceRepository: fileReferenceRepository,
+		scanner:                 scanner,
+		contentSnapshots:        contentSnapshots,
 	}
 }
 
@@ -133,11 +136,15 @@ func (u *ScanContentItemUseCase) Execute(ctx context.Context, cmd ScanContentIte
 			XPath:         reference.XPath,
 		}
 	}
-	if err := u.fileReferences.AddFileReferences(ctx, cmd.Principal, lms.AddFileReferencesRequest{
-		CourseID:       content.CourseID,
-		ContentItemIDs: []int64{cmd.ContentItemID},
-		References:     references,
-	}); err != nil {
+	resolvedReferences, err := u.fileReferences.ResolveFileReferences(ctx, cmd.Principal, content.CourseID, references)
+	if err != nil {
+		return nil, err
+	}
+	fileReferences := make([]*domain.FileReference, 0, len(resolvedReferences))
+	for _, reference := range resolvedReferences {
+		fileReferences = append(fileReferences, domain.NewFileReference(reference.ContentItemID, reference.FileID, reference.XPath))
+	}
+	if err := u.fileReferenceRepository.ReplaceForContentItems(ctx, []int64{cmd.ContentItemID}, fileReferences); err != nil {
 		return nil, err
 	}
 	if err := u.issueRepository.DeleteActiveByContentItemIDs(ctx, []int64{cmd.ContentItemID}); err != nil {

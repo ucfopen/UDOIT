@@ -52,6 +52,7 @@ type Reference struct {
 type ResolvedReference struct {
 	ContentExternalID string
 	FileExternalID    string
+	XPath             string
 }
 
 type UploadTarget struct {

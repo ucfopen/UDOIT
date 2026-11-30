@@ -67,8 +67,7 @@ func (m *Service) SynchronizeCourse(ctx context.Context, principal auth.Principa
 	}
 	if len(removedContentIDs) > 0 {
 		// Deleting content_item rows relies on the shared database's ON DELETE CASCADE
-		// to remove linked HTML issues and file references. If LMS and accessibility
-		// storage are separated, this must become an explicit cross-module deletion.
+		// to remove linked HTML issues and accessibility file references.
 		if err := m.store.DeleteContentByIDs(ctx, removedContentIDs); err != nil {
 			return CourseSynchronization{}, err
 		}

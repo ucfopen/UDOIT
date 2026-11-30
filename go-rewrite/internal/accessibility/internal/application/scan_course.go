@@ -19,7 +19,7 @@ type CourseContentAuthorizer interface {
 }
 
 type LMSFileReferenceService interface {
-	AddFileReferences(ctx context.Context, principal auth.Principal, request lms.AddFileReferencesRequest) error
+	ResolveFileReferences(ctx context.Context, principal auth.Principal, courseID int64, references []lms.FileReferenceInput) ([]lms.ResolvedFileReference, error)
 }
 
 type ScanReportCreator interface {
@@ -27,14 +27,15 @@ type ScanReportCreator interface {
 }
 
 type ScanCourseUseCase struct {
-	htmlIssueRepository domain.HTMLIssueRepository
-	fileIssueRepository domain.FileIssueRepository
-	lmsDataService      LMSDataService
-	lmsFileReferences   LMSFileReferenceService
-	scanner             domain.Scanner
-	scanRepository      domain.CourseScanRepository
-	reportCreator       ScanReportCreator
-	contentSnapshots    domain.ContentScanSnapshotRepository
+	htmlIssueRepository     domain.HTMLIssueRepository
+	fileIssueRepository     domain.FileIssueRepository
+	lmsDataService          LMSDataService
+	fileReferenceRepository domain.FileReferenceRepository
+	lmsFileReferences       LMSFileReferenceService
+	scanner                 domain.Scanner
+	scanRepository          domain.CourseScanRepository
+	reportCreator           ScanReportCreator
+	contentSnapshots        domain.ContentScanSnapshotRepository
 }
 
 func NewScanCourseUseCase(
@@ -42,20 +43,22 @@ func NewScanCourseUseCase(
 	fileIssueRepository domain.FileIssueRepository,
 	lmsDataService LMSDataService,
 	lmsFileReferences LMSFileReferenceService,
+	fileReferenceRepository domain.FileReferenceRepository,
 	scanner domain.Scanner,
 	scanRepository domain.CourseScanRepository,
 	reportCreator ScanReportCreator,
 	contentSnapshots domain.ContentScanSnapshotRepository,
 ) *ScanCourseUseCase {
 	return &ScanCourseUseCase{
-		htmlIssueRepository: htmlIssueRepository,
-		fileIssueRepository: fileIssueRepository,
-		lmsDataService:      lmsDataService,
-		lmsFileReferences:   lmsFileReferences,
-		scanner:             scanner,
-		scanRepository:      scanRepository,
-		reportCreator:       reportCreator,
-		contentSnapshots:    contentSnapshots,
+		htmlIssueRepository:     htmlIssueRepository,
+		fileIssueRepository:     fileIssueRepository,
+		lmsDataService:          lmsDataService,
+		lmsFileReferences:       lmsFileReferences,
+		fileReferenceRepository: fileReferenceRepository,
+		scanner:                 scanner,
+		scanRepository:          scanRepository,
+		reportCreator:           reportCreator,
+		contentSnapshots:        contentSnapshots,
 	}
 }
 
@@ -167,11 +170,15 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 			XPath:         reference.XPath,
 		}
 	}
-	if err := u.lmsFileReferences.AddFileReferences(ctx, principal, lms.AddFileReferencesRequest{
-		CourseID:       courseID,
-		ContentItemIDs: contentItemIDs,
-		References:     references,
-	}); err != nil {
+	resolvedReferences, err := u.lmsFileReferences.ResolveFileReferences(ctx, principal, courseID, references)
+	if err != nil {
+		return nil, err
+	}
+	fileReferences := make([]*domain.FileReference, 0, len(resolvedReferences))
+	for _, reference := range resolvedReferences {
+		fileReferences = append(fileReferences, domain.NewFileReference(reference.ContentItemID, reference.FileID, reference.XPath))
+	}
+	if err := u.fileReferenceRepository.ReplaceForContentItems(ctx, contentItemIDs, fileReferences); err != nil {
 		return nil, err
 	}
 

@@ -18,7 +18,6 @@ type Store interface {
 	FilesByCourse(context.Context, int64) ([]record.File, error)
 	UpdateFile(context.Context, record.File) error
 	SyncFiles(context.Context, int64, []record.FileSync) error
-	ReplaceFileReferences(context.Context, []int64, []record.FileReference) error
 	ActiveCredential(context.Context, int64) (record.LMSCredential, bool, error)
 	SaveCredential(context.Context, record.LMSCredential) error
 	ProviderConfiguration(context.Context, int64) (record.ProviderConfiguration, bool, error)

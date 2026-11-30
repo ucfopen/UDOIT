@@ -2,6 +2,7 @@ package lms
 
 import (
 	"context"
+	"time"
 
 	"rewritetest/internal/lms/internal/provider"
 	"rewritetest/internal/lms/internal/record"
@@ -25,9 +26,25 @@ type ExistingContentItem struct {
 	Snapshot     map[string]any
 }
 
+type CourseInfo struct {
+	ID           int64
+	ExternalID   string
+	ExternalData map[string]any
+}
+
 type ExternalCourseContent struct {
 	ContentItems []ExternalContentItem
 	Files        []ExternalFile
+}
+
+type ExternalFile struct {
+	FileName     string
+	FileType     string
+	UpdatedAt    time.Time
+	FileSize     int64
+	DownloadURL  string
+	ExternalID   string
+	ExternalData map[string]any
 }
 
 type ExternalContentItem struct {

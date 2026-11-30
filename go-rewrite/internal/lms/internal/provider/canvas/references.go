@@ -52,6 +52,7 @@ func (p *Canvas) ResolveFileReferences(_ context.Context, _ provider.Course, ref
 		resolved = append(resolved, provider.ResolvedReference{
 			ContentExternalID: ref.ContentExternalID,
 			FileExternalID:    fileExternalID,
+			XPath:             ref.XPath,
 		})
 	}
 

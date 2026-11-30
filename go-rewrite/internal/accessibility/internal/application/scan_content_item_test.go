@@ -29,12 +29,29 @@ type scanContentSnapshotRepository struct {
 func (r *scanContentSnapshotRepository) GetByCourseID(context.Context, int64) (map[int64]domain.ContentScanSnapshot, error) {
 	return map[int64]domain.ContentScanSnapshot{}, nil
 }
+
 func (r *scanContentSnapshotRepository) GetByContentItemID(context.Context, int64) (domain.ContentScanSnapshot, bool, error) {
 	return r.current, r.exists, nil
 }
+
 func (r *scanContentSnapshotRepository) SaveMany(_ context.Context, snapshots []domain.ContentScanSnapshot) error {
 	r.saved = append(r.saved, snapshots...)
 	return nil
+}
+
+type scanContentFileReferenceRepository struct{ saved []*domain.FileReference }
+
+func (r *scanContentFileReferenceRepository) ReplaceForContentItems(_ context.Context, _ []int64, refs []*domain.FileReference) error {
+	r.saved = append([]*domain.FileReference(nil), refs...)
+	return nil
+}
+
+func (*scanContentFileReferenceRepository) GetByFileID(context.Context, int64) ([]*domain.FileReference, error) {
+	return nil, nil
+}
+
+func (*scanContentFileReferenceRepository) GetByContentItemID(context.Context, int64) ([]*domain.FileReference, error) {
+	return nil, nil
 }
 
 func TestScanContentItemPersistsSnapshotAfterSuccessfulScan(t *testing.T) {
@@ -44,7 +61,8 @@ func TestScanContentItemPersistsSnapshotAfterSuccessfulScan(t *testing.T) {
 	var deletedContentIDs []int64
 	var createdIssues []*domain.HTMLIssue
 	var scanItems []domain.ScanItem
-	var referencesRequest lms.AddFileReferencesRequest
+	var resolvedReferenceInputs []lms.FileReferenceInput
+	fileReferenceRepository := &scanContentFileReferenceRepository{}
 	var passedSnapshot map[string]any
 	snapshotRepository := &scanContentSnapshotRepository{
 		current: domain.ContentScanSnapshot{ContentItemID: 12, ContentHash: "old", ProviderData: map[string]any{"version": "old"}},
@@ -75,13 +93,14 @@ func TestScanContentItemPersistsSnapshotAfterSuccessfulScan(t *testing.T) {
 			passedSnapshot = snapshot
 			return lms.RefreshedContentItem{CourseID: 42, HTML: "<main><img src='x'></main>", HTMLFetched: true, Snapshot: map[string]any{"version": "new"}}, nil
 		}},
-		scanCourseReferenceServiceFunc(func(_ context.Context, gotPrincipal auth.Principal, request lms.AddFileReferencesRequest) error {
-			if gotPrincipal != principal {
-				t.Fatalf("unexpected reference principal: %+v", gotPrincipal)
+		scanCourseReferenceServiceFunc(func(_ context.Context, gotPrincipal auth.Principal, courseID int64, references []lms.FileReferenceInput) ([]lms.ResolvedFileReference, error) {
+			if gotPrincipal != principal || courseID != 42 {
+				t.Fatalf("unexpected reference resolution context principal=%+v course=%d", gotPrincipal, courseID)
 			}
-			referencesRequest = request
-			return nil
+			resolvedReferenceInputs = references
+			return []lms.ResolvedFileReference{{ContentItemID: 12, FileID: 90, XPath: references[0].XPath}}, nil
 		}),
+		fileReferenceRepository,
 		scanCourseScannerFunc(func(_ context.Context, items []domain.ScanItem) (domain.ScanContentResult, error) {
 			scanItems = items
 			return domain.ScanContentResult{
@@ -116,8 +135,14 @@ func TestScanContentItemPersistsSnapshotAfterSuccessfulScan(t *testing.T) {
 	if len(createdIssues) != 1 || createdIssues[0].Status() != domain.IssueStatusActive || createdIssues[0].ScanRule().String() != "new_rule" {
 		t.Fatalf("unexpected created issues: %+v", createdIssues)
 	}
-	if referencesRequest.CourseID != 42 || len(referencesRequest.ContentItemIDs) != 1 || referencesRequest.ContentItemIDs[0] != 12 || len(referencesRequest.References) != 1 {
-		t.Fatalf("unexpected file-reference refresh request: %+v", referencesRequest)
+	if len(resolvedReferenceInputs) != 1 || resolvedReferenceInputs[0].ContentItemID != 12 || resolvedReferenceInputs[0].Value != "x" {
+		t.Fatalf("unexpected provider reference resolution input: %+v", resolvedReferenceInputs)
+	}
+	if len(fileReferenceRepository.saved) != 1 || fileReferenceRepository.saved[0].FileID != 90 || fileReferenceRepository.saved[0].ContentItemID != 12 {
+		t.Fatalf("unexpected accessibility file references: %+v", fileReferenceRepository.saved)
+	}
+	if fileReferenceRepository.saved[0].XPath != "/html/body/img" {
+		t.Fatalf("stored reference XPath = %q, want %q", fileReferenceRepository.saved[0].XPath, "/html/body/img")
 	}
 	if len(issues) != 2 || issues[0] != fixedIssue || issues[1] != newIssue {
 		t.Fatalf("returned issues = %+v, want fixed and new issue", issues)
@@ -146,7 +171,10 @@ func TestScanContentItemDoesNotPersistSnapshotIfFetchOrScanFails(t *testing.T) {
 				scanContentItemRefresher{fetch: func(context.Context, auth.Principal, int64, map[string]any) (lms.RefreshedContentItem, error) {
 					return lms.RefreshedContentItem{CourseID: 42, HTML: "<p>item</p>", HTMLFetched: true}, test.refreshErr
 				}},
-				scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, lms.AddFileReferencesRequest) error { return nil }),
+				scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, int64, []lms.FileReferenceInput) ([]lms.ResolvedFileReference, error) {
+					return nil, nil
+				}),
+				&scanContentFileReferenceRepository{},
 				scanCourseScannerFunc(func(context.Context, []domain.ScanItem) (domain.ScanContentResult, error) {
 					return domain.ScanContentResult{}, test.scanErr
 				}),
@@ -177,7 +205,10 @@ func TestScanContentItemRejectsScannerResultsForOtherContent(t *testing.T) {
 		scanContentItemRefresher{fetch: func(context.Context, auth.Principal, int64, map[string]any) (lms.RefreshedContentItem, error) {
 			return lms.RefreshedContentItem{CourseID: 42, HTML: "<p>item</p>", HTMLFetched: true}, nil
 		}},
-		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, lms.AddFileReferencesRequest) error { return nil }),
+		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, int64, []lms.FileReferenceInput) ([]lms.ResolvedFileReference, error) {
+			return nil, nil
+		}),
+		&scanContentFileReferenceRepository{},
 		scanCourseScannerFunc(func(context.Context, []domain.ScanItem) (domain.ScanContentResult, error) {
 			return domain.ScanContentResult{Issues: []domain.ScanResult{{
 				ContentItemID: 99, ScanRule: "other", Severity: domain.IssueSeverityError,

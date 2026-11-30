@@ -18,7 +18,6 @@ type MockStore struct {
 	FilesByCourseFunc             func(ctx context.Context, courseID int64) ([]record.File, error)
 	UpdateFileFunc                func(ctx context.Context, file record.File) error
 	SyncFilesFunc                 func(ctx context.Context, courseID int64, files []record.FileSync) error
-	ReplaceFileReferencesFunc     func(ctx context.Context, contentItemIDs []int64, references []record.FileReference) error
 	ActiveCredentialFunc          func(ctx context.Context, userID int64) (record.LMSCredential, bool, error)
 	SaveCredentialFunc            func(ctx context.Context, credential record.LMSCredential) error
 	ProviderConfigurationFunc     func(ctx context.Context, tenantID int64) (record.ProviderConfiguration, bool, error)
@@ -107,13 +106,6 @@ func (m *MockStore) SyncFiles(ctx context.Context, courseID int64, files []recor
 		return m.SyncFilesFunc(ctx, courseID, files)
 	}
 	panic("SyncFilesFunc not implemented")
-}
-
-func (m *MockStore) ReplaceFileReferences(ctx context.Context, contentItemIDs []int64, references []record.FileReference) error {
-	if m.ReplaceFileReferencesFunc != nil {
-		return m.ReplaceFileReferencesFunc(ctx, contentItemIDs, references)
-	}
-	panic("ReplaceFileReferencesFunc not implemented")
 }
 
 func (m *MockStore) ActiveCredential(ctx context.Context, userID int64) (record.LMSCredential, bool, error) {
