@@ -59,12 +59,15 @@ func (p *Canvas) GetContent(
 	course provider.Course,
 	currentContent []provider.ContentItem,
 ) (provider.ContentSnapshot, error) {
+	currentByExternalID := make(map[string]provider.ContentItem, len(currentContent))
+	for _, item := range currentContent {
+		currentByExternalID[item.ExternalID] = item
+	}
 	canvasCourse, err := p.asCanvasCourse(course)
 	if err != nil {
 		return provider.ContentSnapshot{}, err
 	}
 
-	// TODO: use current content mappings to skip fetching content that is already up to date.
 	pages, err := p.getPages(ctx, userID, canvasCourse.courseID)
 	if err != nil {
 		return provider.ContentSnapshot{}, err
@@ -114,6 +117,17 @@ func (p *Canvas) GetContent(
 
 	courseContents := make([]provider.Content, 0, totalContent)
 	for _, page := range pages {
+		pageHTML := ""
+		pageHTMLFetched := false
+		updatedAt := page.UpdatedAt
+		if current, ok := currentByExternalID["page:"+page.URL]; !ok || !canReuseCanvasSnapshot(current.Snapshot, updatedAt) {
+			pageContent, err := fetchOne[PageResponse](p, ctx, userID, "/api/v1/courses/"+canvasCourse.courseID+"/pages/page_id:"+strconv.Itoa(page.PageID)+"?include[]=body")
+			if err != nil {
+				return provider.ContentSnapshot{}, err
+			}
+			pageHTML = pageContent.Body
+			pageHTMLFetched = true
+		}
 		courseContents = append(courseContents, provider.Content{
 			ExternalID: "page:" + page.URL, // TODO: evaluate whether this is the best external ID
 			ExternalData: map[string]any{
@@ -121,12 +135,15 @@ func (p *Canvas) GetContent(
 				"updated_at":   page.UpdatedAt,
 				"content_type": string(canvasContentTypePage),
 			},
-			HTML: page.Body,
+			HTML:        pageHTML,
+			HTMLFetched: pageHTMLFetched,
+			Snapshot:    canvasContentSnapshot(map[string]any{"updated_at": updatedAt}),
 		})
 	}
 
 	for _, assignment := range assignments {
 		assignmentIDStr := strconv.FormatInt(assignment.ID, 10)
+		assignmentHTML := assignment.Description
 		courseContents = append(courseContents, provider.Content{
 			ExternalID: "assignment:" + assignmentIDStr,
 			ExternalData: map[string]any{
@@ -134,12 +151,15 @@ func (p *Canvas) GetContent(
 				"updated_at":   assignment.UpdatedAt,
 				"content_type": string(canvasContentTypeAssignment),
 			},
-			HTML: assignment.Description,
+			HTML:        assignmentHTML,
+			HTMLFetched: true,
+			Snapshot:    canvasContentSnapshot(map[string]any{"updated_at": assignment.UpdatedAt}),
 		})
 	}
 
 	for _, discussionTopic := range discussionTopics {
 		discussionTopicIDStr := strconv.FormatInt(discussionTopic.ID, 10)
+		discussionHTML := discussionTopic.Message
 		courseContents = append(courseContents, provider.Content{
 			ExternalID: "discussion_topic:" + discussionTopicIDStr,
 			ExternalData: map[string]any{
@@ -147,12 +167,15 @@ func (p *Canvas) GetContent(
 				"updated_at":   discussionTopic.UpdatedAt,
 				"content_type": string(canvasContentTypeDiscussionTopic),
 			},
-			HTML: discussionTopic.Message,
+			HTML:        discussionHTML,
+			HTMLFetched: true,
+			Snapshot:    canvasContentSnapshot(map[string]any{"updated_at": discussionTopic.UpdatedAt}),
 		})
 	}
 
 	for _, announcement := range announcements {
 		announcementIDStr := strconv.FormatInt(announcement.ID, 10)
+		announcementHTML := announcement.Message
 		courseContents = append(courseContents, provider.Content{
 			ExternalID: "announcement:" + announcementIDStr,
 			ExternalData: map[string]any{
@@ -160,12 +183,15 @@ func (p *Canvas) GetContent(
 				"updated_at":   announcement.UpdatedAt,
 				"content_type": string(canvasContentTypeAnnouncement),
 			},
-			HTML: announcement.Message,
+			HTML:        announcementHTML,
+			HTMLFetched: true,
+			Snapshot:    canvasContentSnapshot(map[string]any{"updated_at": announcement.UpdatedAt}),
 		})
 	}
 
 	for _, quiz := range quizzes {
 		quizIDStr := strconv.FormatInt(quiz.ID, 10)
+		quizHTML := quiz.Description
 		courseContents = append(courseContents, provider.Content{
 			ExternalID: "quiz:" + quizIDStr,
 			ExternalData: map[string]any{
@@ -173,22 +199,28 @@ func (p *Canvas) GetContent(
 				"updated_at":   quiz.UpdatedAt,
 				"content_type": string(canvasContentTypeQuiz),
 			},
-			HTML: quiz.Description,
+			HTML:        quizHTML,
+			HTMLFetched: true,
+			Snapshot:    canvasContentSnapshot(map[string]any{"updated_at": quiz.UpdatedAt}),
 		})
 
 		for _, question := range quiz.Questions {
 			// Include quiz ID because Canvas question IDs may only be unique within a quiz.
 			questionIDStr := strconv.FormatInt(question.ID, 10)
 			quizIDStr := strconv.FormatInt(quiz.ID, 10)
+			questionHTML := question.QuestionText
+			questionExternalID := "quiz_question:" + quizIDStr + ":" + questionIDStr
 			courseContents = append(courseContents, provider.Content{
-				ExternalID: "quiz_question:" + quizIDStr + ":" + questionIDStr,
+				ExternalID: questionExternalID,
 				ExternalData: map[string]any{
 					"content_id":   question.ID,
 					"updated_at":   question.UpdatedAt,
 					"content_type": string(canvasContentTypeQuizQuestion),
 					"quiz_id":      quiz.ID,
 				},
-				HTML: question.QuestionText,
+				HTML:        questionHTML,
+				HTMLFetched: true,
+				Snapshot:    canvasContentSnapshot(map[string]any{"updated_at": question.UpdatedAt}),
 			})
 		}
 	}
@@ -213,6 +245,15 @@ func (p *Canvas) GetContent(
 		if file.MimeClass != "html" {
 			continue
 		}
+		if current, ok := currentByExternalID["file:"+fileIDStr]; ok && canReuseCanvasSnapshot(current.Snapshot, normalizeCanvasUpdatedAt(file.UpdatedAt, "")) {
+			courseContents = append(courseContents, provider.Content{
+				ExternalID:   "file:" + fileIDStr,
+				ExternalData: map[string]any{"content_id": file.ID, "updated_at": normalizeCanvasUpdatedAt(file.UpdatedAt, ""), "content_type": string(canvasContentTypeFile), "mime_class": file.MimeClass},
+				HTMLFetched:  false,
+				Snapshot:     canvasContentSnapshot(map[string]any{"updated_at": normalizeCanvasUpdatedAt(file.UpdatedAt, "")}),
+			})
+			continue
+		}
 
 		html, err := p.getFileHTML(ctx, userID, file.URL)
 		if err != nil {
@@ -227,12 +268,16 @@ func (p *Canvas) GetContent(
 				"content_type": string(canvasContentTypeFile),
 				"mime_class":   file.MimeClass,
 			},
-			HTML: html,
+			HTML:        html,
+			HTMLFetched: true,
+			Snapshot:    canvasContentSnapshot(map[string]any{"updated_at": normalizeCanvasUpdatedAt(file.UpdatedAt, "")}),
 		})
 	}
 
 	if syllabus != nil {
 		syllabusIDStr := strconv.FormatInt(syllabus.ID, 10)
+		syllabusHTML := syllabus.SyllabusBody
+		syllabusSnapshot := map[string]any{"body": syllabus.SyllabusBody}
 		courseContents = append(courseContents, provider.Content{
 			ExternalID: "syllabus:" + syllabusIDStr,
 			ExternalData: map[string]any{
@@ -240,7 +285,9 @@ func (p *Canvas) GetContent(
 				"updated_at":   time.Time{}.Format(time.RFC3339),
 				"content_type": string(canvasContentTypeSyllabus),
 			},
-			HTML: syllabus.SyllabusBody,
+			HTML:        syllabusHTML,
+			HTMLFetched: true,
+			Snapshot:    syllabusSnapshot,
 		})
 	}
 
@@ -248,6 +295,44 @@ func (p *Canvas) GetContent(
 		ContentItems: courseContents,
 		Files:        fileSyncItems,
 	}, nil
+}
+
+func canvasContentSnapshot(externalData map[string]any) map[string]any {
+	updatedAt, ok := externalData["updated_at"]
+	if !ok {
+		return nil
+	}
+	switch value := updatedAt.(type) {
+	case time.Time:
+		if value.IsZero() {
+			return nil
+		}
+		return map[string]any{"updated_at": value.UTC().Format(time.RFC3339Nano)}
+	case string:
+		parsed, err := time.Parse(time.RFC3339Nano, value)
+		if err != nil || parsed.IsZero() {
+			return nil
+		}
+		return map[string]any{"updated_at": parsed.UTC().Format(time.RFC3339Nano)}
+	default:
+		return nil
+	}
+}
+
+func canReuseCanvasSnapshot(snapshot map[string]any, updatedAt string) bool {
+	previous, ok := snapshot["updated_at"].(string)
+	if !ok || previous == "" || updatedAt == "" {
+		return false
+	}
+	return previous == normalizedSnapshotTimestamp(updatedAt)
+}
+
+func normalizedSnapshotTimestamp(updatedAt string) string {
+	parsed, err := time.Parse(time.RFC3339Nano, updatedAt)
+	if err != nil || parsed.IsZero() {
+		return ""
+	}
+	return parsed.UTC().Format(time.RFC3339Nano)
 }
 
 type canvasCoursePermissionsResponse struct {
@@ -311,59 +396,91 @@ func (p *Canvas) UpdateContentHTML(ctx context.Context, userID int64, course pro
 }
 
 func (p *Canvas) GetContentHTML(ctx context.Context, userID int64, course provider.Course, content provider.ContentItem) (string, error) {
+	fetched, err := p.FetchContentItem(ctx, userID, course, content)
+	return fetched.HTML, err
+}
+
+func (p *Canvas) FetchContentItem(ctx context.Context, userID int64, course provider.Course, content provider.ContentItem) (provider.Content, error) {
 	canvasCourse, err := p.asCanvasCourse(course)
 	if err != nil {
-		return "", err
+		return provider.Content{}, err
 	}
 	canvasItem, err := p.asCanvasContent(content)
 	if err != nil {
-		return "", err
+		return provider.Content{}, err
 	}
+	var html string
 	switch canvasItem.contentType {
 	case canvasContentTypePage:
 		page, err := fetchOne[PageResponse](p, ctx, userID, "/api/v1/courses/"+canvasCourse.courseID+"/pages/page_id:"+canvasItem.contentID+"?include[]=body")
-		return page.Body, err
+		if err != nil {
+			return provider.Content{}, err
+		}
+		html = page.Body
+		content.ExternalData["updated_at"] = page.UpdatedAt
 	case canvasContentTypeAssignment:
 		assignment, err := fetchOne[AssignmentResponse](p, ctx, userID, "/api/v1/courses/"+canvasCourse.courseID+"/assignments/"+canvasItem.contentID)
-		return assignment.Description, err
+		if err != nil {
+			return provider.Content{}, err
+		}
+		html = assignment.Description
+		content.ExternalData["updated_at"] = assignment.UpdatedAt
 	case canvasContentTypeAnnouncement, canvasContentTypeDiscussionTopic:
 		topic, err := fetchOne[DiscussionTopicResponse](p, ctx, userID, "/api/v1/courses/"+canvasCourse.courseID+"/discussion_topics/"+canvasItem.contentID)
-		return topic.Message, err
+		if err != nil {
+			return provider.Content{}, err
+		}
+		html = topic.Message
+		content.ExternalData["updated_at"] = normalizeCanvasUpdatedAt(topic.LastReplyAt, topic.PostedAt)
 	case canvasContentTypeQuiz:
 		quiz, err := fetchOne[QuizResponse](p, ctx, userID, "/api/v1/courses/"+canvasCourse.courseID+"/quizzes/"+canvasItem.contentID)
-		return quiz.Description, err
+		if err != nil {
+			return provider.Content{}, err
+		}
+		html = quiz.Description
+		content.ExternalData["updated_at"] = quiz.UpdatedAt
 	case canvasContentTypeQuizQuestion:
 		quizID, ok := stringifyCanvasID(content.ExternalData["quiz_id"])
 		if !ok || quizID == "" {
-			return "", apperr.Internal("Missing or invalid quiz ID in quiz-question mapping data")
+			return provider.Content{}, apperr.Internal("Missing or invalid quiz ID in quiz-question mapping data")
 		}
 		question, err := fetchOne[QuizQuestionResponse](p, ctx, userID, "/api/v1/courses/"+canvasCourse.courseID+"/quizzes/"+quizID+"/questions/"+canvasItem.contentID)
-		return question.QuestionText, err
+		if err != nil {
+			return provider.Content{}, err
+		}
+		html = question.QuestionText
+		content.ExternalData["updated_at"] = question.UpdatedAt
 	case canvasContentTypeSyllabus:
 		course, err := fetchOne[SyllabusResponse](p, ctx, userID, "/api/v1/courses/"+canvasCourse.courseID+"?include[]=syllabus_body")
-		return course.SyllabusBody, err
+		if err != nil {
+			return provider.Content{}, err
+		}
+		html = course.SyllabusBody
 	case canvasContentTypeFile:
 		fileID, ok := stringifyCanvasID(content.ExternalData["content_id"])
 		if !ok || fileID == "" {
-			return "", apperr.Internal("Missing or invalid file ID in HTML file mapping data")
+			return provider.Content{}, apperr.Internal("Missing or invalid file ID in HTML file mapping data")
 		}
 		file, err := fetchOne[CanvasFileResponse](p, ctx, userID, "/api/v1/courses/"+canvasCourse.courseID+"/files/"+fileID)
 		if err != nil {
-			return "", err
+			return provider.Content{}, err
 		}
 		if file.MimeClass != "html" {
-			return "", apperr.Validation("Content item is not an HTML file")
+			return provider.Content{}, apperr.Validation("Content item is not an HTML file")
 		}
-		return p.getFileHTML(ctx, userID, file.URL)
+		html, err = p.getFileHTML(ctx, userID, file.URL)
+		if err != nil {
+			return provider.Content{}, err
+		}
 	default:
-		return "", apperr.Validation("Unsupported Canvas content type for HTML retrieval")
+		return provider.Content{}, apperr.Validation("Unsupported Canvas content type for HTML retrieval")
 	}
+	return provider.Content{ExternalID: content.ExternalID, ExternalData: content.ExternalData, HTML: html, HTMLFetched: true, Snapshot: canvasContentSnapshot(content.ExternalData)}, nil
 }
 
 type canvasContent struct {
 	contentID   string
 	contentType canvasContentType
-	updatedAt   time.Time
 }
 
 func (p *Canvas) asCanvasContent(content provider.ContentItem) (canvasContent, error) {
@@ -395,21 +512,9 @@ func (p *Canvas) asCanvasContent(content provider.ContentItem) (canvasContent, e
 		return canvasContent{}, apperr.Internal("Invalid content type in content mapping data")
 	}
 
-	updatedAtStr, ok := content.ExternalData["updated_at"].(string)
-	if !ok {
-		return canvasContent{}, apperr.Internal("Missing or invalid updated timestamp in content mapping data")
-	}
-
-	var updatedAt time.Time
-	updatedAt, err = time.Parse(time.RFC3339, updatedAtStr)
-	if err != nil {
-		return canvasContent{}, apperr.Internal("Invalid updated timestamp in content mapping data")
-	}
-
 	return canvasContent{
 		contentID:   contentID,
 		contentType: contentType,
-		updatedAt:   updatedAt,
 	}, nil
 }
 
@@ -498,7 +603,7 @@ type CanvasModuleItemResponse struct {
 }
 
 func (p *Canvas) getPages(ctx context.Context, userID int64, canvasCourseID string) ([]PageResponse, error) {
-	path := "/api/v1/courses/" + canvasCourseID + "/pages?include[]=body&per_page=100"
+	path := "/api/v1/courses/" + canvasCourseID + "/pages?per_page=100"
 	return fetchPaginated[PageResponse](p, ctx, userID, path, nil)
 }
 

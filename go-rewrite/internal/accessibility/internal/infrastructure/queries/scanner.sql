@@ -31,14 +31,6 @@ FROM course_scan
 WHERE id = sqlc.arg(id)
 LIMIT 1;
 
--- name: GetLastCompletedCourseScan :one
-SELECT completed_at
-FROM course_scan
-WHERE course_id = sqlc.arg(course_id)
-  AND completed_at IS NOT NULL
-ORDER BY completed_at DESC
-LIMIT 1;
-
 -- name: CreateCourseScan :execresult
 INSERT INTO course_scan (course_id, scanned_by, started_at)
 VALUES (
@@ -51,3 +43,22 @@ VALUES (
 UPDATE course_scan
 SET completed_at = sqlc.arg(completed_at)
 WHERE id = sqlc.arg(id);
+
+-- name: GetContentScanSnapshotsByCourseID :many
+SELECT css.content_item_id, css.content_hash, css.provider_snapshot, css.last_scanned_at
+FROM content_scan_snapshot css
+JOIN content_item ci ON ci.id = css.content_item_id
+WHERE ci.course_id = sqlc.arg(course_id);
+
+-- name: GetContentScanSnapshotByContentItemID :one
+SELECT content_item_id, content_hash, provider_snapshot, last_scanned_at
+FROM content_scan_snapshot
+WHERE content_item_id = sqlc.arg(content_item_id);
+
+-- name: UpsertContentScanSnapshot :exec
+INSERT INTO content_scan_snapshot (content_item_id, content_hash, provider_snapshot, last_scanned_at)
+VALUES (sqlc.arg(content_item_id), sqlc.arg(content_hash), sqlc.arg(provider_snapshot), sqlc.arg(last_scanned_at))
+ON DUPLICATE KEY UPDATE
+  content_hash = sqlc.arg(content_hash),
+  provider_snapshot = sqlc.arg(provider_snapshot),
+  last_scanned_at = sqlc.arg(last_scanned_at);

@@ -2,7 +2,6 @@ package lms
 
 import (
 	"context"
-	"time"
 
 	"rewritetest/internal/lms/internal/provider"
 	"rewritetest/internal/lms/internal/record"
@@ -23,6 +22,7 @@ type ExistingContentItem struct {
 	ID           int64
 	ExternalData map[string]any
 	ExternalID   string
+	Snapshot     map[string]any
 }
 
 type ExternalCourseContent struct {
@@ -34,11 +34,15 @@ type ExternalContentItem struct {
 	ExternalID   string
 	ExternalData map[string]any
 	HTML         string
+	HTMLFetched  bool
+	Snapshot     map[string]any
 }
 
 type RefreshedContentItem struct {
-	CourseID int64
-	HTML     string
+	CourseID    int64
+	HTML        string
+	HTMLFetched bool
+	Snapshot    map[string]any
 }
 
 func (m *Service) CanReadCourseContent(ctx context.Context, principal auth.Principal, courseID int64) (bool, error) {
@@ -65,7 +69,7 @@ func (m *Service) GetCourseContent(ctx context.Context, req GetCourseContentRequ
 	}
 	providerContent := make([]provider.ContentItem, len(req.CurrentContent))
 	for i, item := range req.CurrentContent {
-		providerContent[i] = provider.ContentItem{ID: item.ID, ExternalID: item.ExternalID, ExternalData: item.ExternalData}
+		providerContent[i] = provider.ContentItem{ID: item.ID, ExternalID: item.ExternalID, ExternalData: item.ExternalData, Snapshot: item.Snapshot}
 	}
 	snapshot, err := lmsProvider.GetContent(ctx, req.UserID, provider.Course{ID: req.CourseID, ExternalID: req.ExternalCourseID, ExternalData: req.ExternalCourseData}, providerContent)
 	if err != nil {
@@ -73,7 +77,7 @@ func (m *Service) GetCourseContent(ctx context.Context, req GetCourseContentRequ
 	}
 	contentItems := make([]ExternalContentItem, len(snapshot.ContentItems))
 	for i, item := range snapshot.ContentItems {
-		contentItems[i] = ExternalContentItem{ExternalID: item.ExternalID, ExternalData: item.ExternalData, HTML: item.HTML}
+		contentItems[i] = ExternalContentItem{ExternalID: item.ExternalID, ExternalData: item.ExternalData, HTML: item.HTML, HTMLFetched: item.HTMLFetched, Snapshot: item.Snapshot}
 	}
 	files := make([]ExternalFile, len(snapshot.Files))
 	for i, file := range snapshot.Files {
@@ -108,7 +112,7 @@ func (m *Service) GetContentHTML(ctx context.Context, principal auth.Principal, 
 }
 
 // FetchContentHTML fetches one content item's current HTML from the LMS.
-func (m *Service) FetchContentHTML(ctx context.Context, principal auth.Principal, contentItemID int64) (RefreshedContentItem, error) {
+func (m *Service) FetchContentHTML(ctx context.Context, principal auth.Principal, contentItemID int64, snapshotData map[string]any) (RefreshedContentItem, error) {
 	course, content, lmsProvider, err := m.contentProviderForPrincipal(ctx, principal, contentItemID)
 	if err != nil {
 		return RefreshedContentItem{}, err
@@ -125,30 +129,15 @@ func (m *Service) FetchContentHTML(ctx context.Context, principal auth.Principal
 	if !canRead {
 		return RefreshedContentItem{}, apperr.Forbidden("User cannot read course content")
 	}
-	html, err := lmsProvider.GetContentHTML(
+	fetched, err := lmsProvider.FetchContentItem(
 		ctx, principal.AgentID,
 		provider.Course{ID: course.ID, ExternalID: course.ExternalID, ExternalData: course.ExternalData},
-		provider.ContentItem{ID: content.ID, ExternalID: content.ExternalID, ExternalData: content.ExternalData},
+		provider.ContentItem{ID: content.ID, ExternalID: content.ExternalID, ExternalData: content.ExternalData, Snapshot: snapshotData},
 	)
 	if err != nil {
 		return RefreshedContentItem{}, err
 	}
-	return RefreshedContentItem{CourseID: course.ID, HTML: html}, nil
-}
-
-// UpdateContentHash persists the HTML hash after scanning succeeds, so a failed
-// scan remains eligible for a later course synchronization retry.
-func (m *Service) UpdateContentHash(ctx context.Context, principal auth.Principal, contentItemID int64, html string) error {
-	course, content, _, err := m.contentProviderForPrincipal(ctx, principal, contentItemID)
-	if err != nil {
-		return err
-	}
-	if principal.CourseID > 0 && principal.CourseID != course.ID {
-		return apperr.New(apperr.CodeNotFound, "Content item not found")
-	}
-	content.ContentHash = hashLMSContent(html)
-	content.ContentChangedAt = time.Now()
-	return m.store.UpdateContent(ctx, content)
+	return RefreshedContentItem{CourseID: course.ID, HTML: fetched.HTML, HTMLFetched: fetched.HTMLFetched, Snapshot: fetched.Snapshot}, nil
 }
 
 func (m *Service) contentProviderForPrincipal(ctx context.Context, principal auth.Principal, contentItemID int64) (record.Course, record.Content, provider.Provider, error) {

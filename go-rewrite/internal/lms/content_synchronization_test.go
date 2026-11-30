@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 
@@ -15,10 +14,9 @@ import (
 )
 
 func TestSynchronizeCourseDeletesContentMissingFromLMS(t *testing.T) {
-	lastChanged := time.Now()
 	contents := []record.Content{
 		{ID: 11, CourseID: 42, ExternalID: "page:removed"},
-		{ID: 12, CourseID: 42, ExternalID: "page:retained", ContentHash: hashLMSContent("retained"), ContentChangedAt: lastChanged},
+		{ID: 12, CourseID: 42, ExternalID: "page:retained"},
 	}
 	var deleted []int64
 	result := providerContentResult{
@@ -27,7 +25,7 @@ func TestSynchronizeCourseDeletesContentMissingFromLMS(t *testing.T) {
 	store := synchronizationStore(contents, &contents, &deleted)
 	service := synchronizationService(t, store, result)
 
-	_, err := service.SynchronizeCourse(context.Background(), testPrincipal(), 42, lastChanged.Add(time.Hour))
+	_, err := service.SynchronizeCourse(context.Background(), testPrincipal(), 42, nil)
 	if err != nil {
 		t.Fatalf("SynchronizeCourse returned error: %v", err)
 	}
@@ -46,7 +44,7 @@ func TestSynchronizeCourseDoesNotDeleteContentWhenLMSFetchFails(t *testing.T) {
 	store := synchronizationStore(contents, &contents, &deleted)
 	service := synchronizationService(t, store, result)
 
-	if _, err := service.SynchronizeCourse(context.Background(), testPrincipal(), 42, time.Time{}); err == nil {
+	if _, err := service.SynchronizeCourse(context.Background(), testPrincipal(), 42, nil); err == nil {
 		t.Fatal("SynchronizeCourse returned nil error, want LMS fetch failure")
 	}
 	if len(deleted) != 0 {
@@ -79,6 +77,9 @@ func (s synchronizationProvider) GetContent(context.Context, int64, provider.Cou
 }
 func (s synchronizationProvider) GetContentHTML(context.Context, int64, provider.Course, provider.ContentItem) (string, error) {
 	return "", nil
+}
+func (s synchronizationProvider) FetchContentItem(context.Context, int64, provider.Course, provider.ContentItem) (provider.Content, error) {
+	return provider.Content{}, nil
 }
 func (s synchronizationProvider) UpdateContentHTML(context.Context, int64, provider.Course, provider.ContentItem, string) error {
 	return nil

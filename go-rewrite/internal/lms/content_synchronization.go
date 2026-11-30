@@ -2,15 +2,11 @@ package lms
 
 import (
 	"context"
-	"encoding/hex"
-	"time"
 
 	"rewritetest/internal/shared/auth"
-
-	"lukechampine.com/blake3"
 )
 
-func (m *Service) SynchronizeCourse(ctx context.Context, principal auth.Principal, courseID int64, changedSince time.Time) (CourseSynchronization, error) {
+func (m *Service) SynchronizeCourse(ctx context.Context, principal auth.Principal, courseID int64, snapshots map[int64]map[string]any) (CourseSynchronization, error) {
 	course, err := m.GetCourse(ctx, courseID)
 	if err != nil {
 		return CourseSynchronization{}, err
@@ -20,12 +16,14 @@ func (m *Service) SynchronizeCourse(ctx context.Context, principal auth.Principa
 		return CourseSynchronization{}, err
 	}
 	currentByExternalID := make(map[string]ContentItem, len(currentContentItems))
-	for _, item := range currentContentItems {
+	existing := make([]ExistingContentItem, len(currentContentItems))
+	for i, item := range currentContentItems {
 		currentByExternalID[item.ExternalID] = item
+		existing[i] = ExistingContentItem{ID: item.ID, ExternalID: item.ExternalID, ExternalData: item.ExternalData, Snapshot: snapshots[item.ID]}
 	}
 	externalContent, err := m.GetCourseContent(ctx, GetCourseContentRequest{
 		CourseID: courseID, ExternalCourseID: course.ExternalID, ExternalCourseData: course.ExternalData,
-		TenantID: principal.TenantID, UserID: principal.AgentID,
+		TenantID: principal.TenantID, UserID: principal.AgentID, CurrentContent: existing,
 	})
 	if err != nil {
 		return CourseSynchronization{}, err
@@ -40,25 +38,16 @@ func (m *Service) SynchronizeCourse(ctx context.Context, principal auth.Principa
 			removedContentIDs = append(removedContentIDs, item.ID)
 		}
 	}
-	changedContent := make([]ScannableContent, 0, len(externalContent.ContentItems))
+	contents := make([]ScannableContent, 0, len(externalContent.ContentItems))
 	contentToPersist := make([]ContentItem, 0, len(externalContent.ContentItems))
 	for _, item := range externalContent.ContentItems {
-		contentHash := hashLMSContent(item.HTML)
-		current, exists := currentByExternalID[item.ExternalID]
-		contentChangedAt := current.ContentChangedAt
-		if !exists || current.ContentHash != contentHash {
-			contentChangedAt = time.Now()
-		}
+		current := currentByExternalID[item.ExternalID]
 		contentToPersist = append(contentToPersist, ContentItem{
 			ID: current.ID, CourseID: courseID, ExternalID: item.ExternalID, ExternalData: item.ExternalData,
-			ContentHash: contentHash, ContentChangedAt: contentChangedAt,
 		})
-		if !contentChangedAt.After(changedSince) {
-			continue
-		}
-		changedContent = append(changedContent, ScannableContent{
+		contents = append(contents, ScannableContent{
 			ID: current.ID, CourseID: courseID, ExternalID: item.ExternalID, ExternalData: item.ExternalData,
-			ContentHash: contentHash, HTML: item.HTML,
+			HTML: item.HTML, HTMLFetched: item.HTMLFetched, Snapshot: item.Snapshot,
 		})
 	}
 	if len(contentToPersist) > 0 {
@@ -70,9 +59,9 @@ func (m *Service) SynchronizeCourse(ctx context.Context, principal auth.Principa
 		for _, item := range persistedContent {
 			idMap[item.ExternalID] = item.ID
 		}
-		for i := range changedContent {
-			if id, ok := idMap[changedContent[i].ExternalID]; ok {
-				changedContent[i].ID = id
+		for i := range contents {
+			if id, ok := idMap[contents[i].ExternalID]; ok {
+				contents[i].ID = id
 			}
 		}
 	}
@@ -99,10 +88,5 @@ func (m *Service) SynchronizeCourse(ctx context.Context, principal auth.Principa
 	if err != nil {
 		return CourseSynchronization{}, err
 	}
-	return CourseSynchronization{Course: course, ContentCount: len(externalContent.ContentItems), ChangedContents: changedContent, Files: files}, nil
-}
-
-func hashLMSContent(content string) string {
-	hash := blake3.Sum256([]byte(content))
-	return hex.EncodeToString(hash[:])
+	return CourseSynchronization{Course: course, ContentCount: len(externalContent.ContentItems), Contents: contents, Files: files}, nil
 }

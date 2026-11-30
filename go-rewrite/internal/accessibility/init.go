@@ -48,6 +48,7 @@ func New(
 	fileIssueRepository := infrastructure.NewMySQLFileIssueRepository(db)
 	fileUploadSessionRepository := infrastructure.NewRedisFileUploadSessionRepository(redisClient, 15*time.Minute, "file_upload_session:")
 	scanRepository := infrastructure.NewMySQLCourseScanRepository(db)
+	contentScanSnapshotRepository := infrastructure.NewMySQLContentScanSnapshotRepository(db)
 
 	scanCourseUseCase := application.NewScanCourseUseCase(
 		htmlIssueRepository,
@@ -57,12 +58,14 @@ func New(
 		contentScanner,
 		scanRepository,
 		application.NewCreateReportUseCase(reportRepository, htmlIssueRepository, fileIssueRepository),
+		contentScanSnapshotRepository,
 	)
 	scanContentItemUseCase := application.NewScanContentItemUseCase(
 		htmlIssueRepository,
 		lmsModule,
 		lmsFileReferences,
 		contentScanner,
+		contentScanSnapshotRepository,
 	)
 	fixHTMLIssueUseCase := application.NewFixHTMLIssueUseCase(htmlIssueRepository, htmlContentUpdater)
 	getHTMLIssueContentUseCase := application.NewGetHTMLIssueContentUseCase(htmlIssueRepository, htmlContentRetriever)

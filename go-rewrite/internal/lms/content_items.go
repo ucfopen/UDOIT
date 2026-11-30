@@ -2,16 +2,15 @@ package lms
 
 import (
 	"context"
-	"time"
 
 	"rewritetest/internal/lms/internal/record"
 )
 
 type CourseSynchronization struct {
-	Course          Course
-	ContentCount    int
-	ChangedContents []ScannableContent
-	Files           []File
+	Course       Course
+	ContentCount int
+	Contents     []ScannableContent
+	Files        []File
 }
 
 type ScannableContent struct {
@@ -19,18 +18,19 @@ type ScannableContent struct {
 	CourseID     int64
 	ExternalID   string
 	ExternalData map[string]any
-	ContentHash  string
 	HTML         string
+	// HTMLFetched indicates if HTML fetching was skipped due to content having
+	// not changed since associated input snapshot.
+	HTMLFetched  bool
+	Snapshot     map[string]any
 }
 
 // ContentItem is the persisted representation of a course content item.
 type ContentItem struct {
-	ID               int64
-	ExternalID       string
-	ExternalData     map[string]any
-	ContentHash      string
-	ContentChangedAt time.Time
-	CourseID         int64
+	ID           int64
+	ExternalID   string
+	ExternalData map[string]any
+	CourseID     int64
 }
 
 func (s *Service) contentByCourse(ctx context.Context, courseID int64) ([]ContentItem, error) {
@@ -49,7 +49,7 @@ func (s *Service) contentByCourse(ctx context.Context, courseID int64) ([]Conten
 func (s *Service) upsertContentItems(ctx context.Context, contentItems []ContentItem) ([]ContentItem, error) {
 	storedContentItems := make([]record.Content, len(contentItems))
 	for i, item := range contentItems {
-		storedContentItems[i] = record.Content{ID: item.ID, CourseID: item.CourseID, ContentHash: item.ContentHash, ContentChangedAt: item.ContentChangedAt, ExternalID: item.ExternalID, ExternalData: item.ExternalData}
+		storedContentItems[i] = record.Content{ID: item.ID, CourseID: item.CourseID, ExternalID: item.ExternalID, ExternalData: item.ExternalData}
 	}
 	persisted, err := s.store.UpsertContent(ctx, storedContentItems)
 	if err != nil {
@@ -65,6 +65,6 @@ func (s *Service) upsertContentItems(ctx context.Context, contentItems []Content
 func contentItemFromRecord(item record.Content) ContentItem {
 	return ContentItem{
 		ID: item.ID, ExternalID: item.ExternalID, ExternalData: item.ExternalData,
-		ContentHash: item.ContentHash, ContentChangedAt: item.ContentChangedAt, CourseID: item.CourseID,
+		CourseID: item.CourseID,
 	}
 }

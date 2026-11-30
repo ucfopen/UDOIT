@@ -35,10 +35,3 @@ func (s *CourseScan) SetID(id int64) { s.id = id }
 func (s *CourseScan) Complete(completedAt time.Time) {
 	s.CompletedAt = &completedAt
 }
-
-func (s *CourseScan) LastCompletedAt() time.Time {
-	if s.CompletedAt == nil {
-		return time.Time{}
-	}
-	return *s.CompletedAt
-}

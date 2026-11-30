@@ -153,16 +153,16 @@ func TestCanReadCourseContentChecksCurrentUserCanvasPermission(t *testing.T) {
 		body       string
 		wantAccess bool
 	}{
-		{name: "permission granted", status: http.StatusOK, body: `{"permissions":{"read_course_content":true}}`, wantAccess: true},
-		{name: "permission denied", status: http.StatusOK, body: `{"permissions":{"read_course_content":false}}`},
-		{name: "permission omitted", status: http.StatusOK, body: `{"permissions":{}}`},
+		{name: "permission granted", status: http.StatusOK, body: `{"read_course_content":true}`, wantAccess: true},
+		{name: "permission denied", status: http.StatusOK, body: `{"read_course_content":false}`},
+		{name: "permission omitted", status: http.StatusOK, body: `{}`},
 		{name: "course inaccessible", status: http.StatusForbidden},
 		{name: "course hidden", status: http.StatusNotFound},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodGet || r.URL.Path != "/api/v1/courses/42" || r.URL.Query().Get("include[]") != "permissions" {
+				if r.Method != http.MethodGet || r.URL.Path != "/api/v1/courses/42/permissions" || r.URL.Query().Get("permissions") != "read_course_content" {
 					t.Errorf("unexpected Canvas permission request: %s %s?%s", r.Method, r.URL.Path, r.URL.RawQuery)
 					http.NotFound(w, r)
 					return

@@ -22,8 +22,8 @@ func (r *Store) ContentByID(ctx context.Context, contentID int64) (record.Conten
 		return record.Content{}, false, err
 	}
 	return record.Content{
-		ID: int64(row.ID), CourseID: int64(row.CourseID), ContentHash: row.ContentHash,
-		ExternalID: row.ExternalID, ExternalData: externalData, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		ID: int64(row.ID), CourseID: int64(row.CourseID),
+		ExternalID: row.ExternalID, ExternalData: externalData,
 	}, true, nil
 }
 
@@ -41,19 +41,6 @@ func (r *Store) ContentByCourse(ctx context.Context, courseID int64) ([]record.C
 		contentItems = append(contentItems, contentItem)
 	}
 	return contentItems, nil
-}
-
-func (r *Store) UpdateContent(ctx context.Context, content record.Content) error {
-	externalData, err := json.Marshal(content.ExternalData)
-	if err != nil {
-		return err
-	}
-	return r.queries.UpdateContentItem(ctx, lmssqlc.UpdateContentItemParams{
-		ContentHash:      content.ContentHash,
-		ContentChangedAt: content.ContentChangedAt,
-		ExternalData:     externalData,
-		ID:               uint64(content.ID),
-	})
 }
 
 func (r *Store) DeleteContentByIDs(ctx context.Context, contentIDs []int64) error {
@@ -109,11 +96,9 @@ func contentItemParams(item record.Content) (lmssqlc.CreateContentItemParams, er
 		return lmssqlc.CreateContentItemParams{}, err
 	}
 	return lmssqlc.CreateContentItemParams{
-		CourseID:         uint64(item.CourseID),
-		ContentHash:      item.ContentHash,
-		ContentChangedAt: item.ContentChangedAt,
-		ExternalID:       item.ExternalID,
-		ExternalData:     externalData,
+		CourseID:     uint64(item.CourseID),
+		ExternalID:   item.ExternalID,
+		ExternalData: externalData,
 	}, nil
 }
 
@@ -130,5 +115,5 @@ func (r *Store) contentFromRow(row lmssqlc.GetContentItemByIDRow) (record.Conten
 	if err := json.Unmarshal(row.ExternalData, &externalData); err != nil {
 		return record.Content{}, err
 	}
-	return record.Content{ID: int64(row.ID), CourseID: int64(row.CourseID), ContentHash: row.ContentHash, ExternalID: row.ExternalID, ExternalData: externalData, ContentChangedAt: row.ContentChangedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, nil
+	return record.Content{ID: int64(row.ID), CourseID: int64(row.CourseID), ExternalID: row.ExternalID, ExternalData: externalData}, nil
 }

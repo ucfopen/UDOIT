@@ -11,7 +11,6 @@ type MockStore struct {
 	CourseByIDFunc                func(ctx context.Context, id int64) (record.Course, bool, error)
 	ContentByIDFunc               func(ctx context.Context, id int64) (record.Content, bool, error)
 	ContentByCourseFunc           func(ctx context.Context, courseID int64) ([]record.Content, error)
-	UpdateContentFunc             func(ctx context.Context, content record.Content) error
 	UpsertContentFunc             func(ctx context.Context, content []record.Content) ([]record.Content, error)
 	DeleteContentByIDsFunc        func(ctx context.Context, contentIDs []int64) error
 	FileByIDFunc                  func(ctx context.Context, fileID int64) (record.File, bool, error)
@@ -59,13 +58,6 @@ func (m *MockStore) ContentByCourse(ctx context.Context, courseID int64) ([]reco
 		return m.ContentByCourseFunc(ctx, courseID)
 	}
 	panic("ContentByCourseFunc not implemented")
-}
-
-func (m *MockStore) UpdateContent(ctx context.Context, content record.Content) error {
-	if m.UpdateContentFunc != nil {
-		return m.UpdateContentFunc(ctx, content)
-	}
-	panic("UpdateContentFunc not implemented")
 }
 
 func (m *MockStore) UpsertContent(ctx context.Context, content []record.Content) ([]record.Content, error) {
@@ -169,10 +161,6 @@ func NewMapMockStore() *MockStore {
 				persisted[i] = content
 			}
 			return persisted, nil
-		},
-		UpdateContentFunc: func(_ context.Context, content record.Content) error {
-			contentByID[content.ID] = content
-			return nil
 		},
 		ContentByCourseFunc: func(_ context.Context, courseID int64) ([]record.Content, error) {
 			result := make([]record.Content, 0)

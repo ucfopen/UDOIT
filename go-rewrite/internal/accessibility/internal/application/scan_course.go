@@ -11,7 +11,7 @@ import (
 )
 
 type LMSDataService interface {
-	SynchronizeCourse(ctx context.Context, principal auth.Principal, courseID int64, changedSince time.Time) (lms.CourseSynchronization, error)
+	SynchronizeCourse(ctx context.Context, principal auth.Principal, courseID int64, snapshots map[int64]map[string]any) (lms.CourseSynchronization, error)
 }
 
 type CourseContentAuthorizer interface {
@@ -34,6 +34,7 @@ type ScanCourseUseCase struct {
 	scanner             domain.Scanner
 	scanRepository      domain.CourseScanRepository
 	reportCreator       ScanReportCreator
+	contentSnapshots    domain.ContentScanSnapshotRepository
 }
 
 func NewScanCourseUseCase(
@@ -44,6 +45,7 @@ func NewScanCourseUseCase(
 	scanner domain.Scanner,
 	scanRepository domain.CourseScanRepository,
 	reportCreator ScanReportCreator,
+	contentSnapshots domain.ContentScanSnapshotRepository,
 ) *ScanCourseUseCase {
 	return &ScanCourseUseCase{
 		htmlIssueRepository: htmlIssueRepository,
@@ -53,6 +55,7 @@ func NewScanCourseUseCase(
 		scanner:             scanner,
 		scanRepository:      scanRepository,
 		reportCreator:       reportCreator,
+		contentSnapshots:    contentSnapshots,
 	}
 }
 
@@ -64,9 +67,13 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 	if progress != nil {
 		progress("synchronizing")
 	}
-	lastCompletedAt, err := u.scanRepository.LastCompletedAt(ctx, courseID)
+	currentSnapshots, err := u.contentSnapshots.GetByCourseID(ctx, courseID)
 	if err != nil {
 		return nil, err
+	}
+	providerSnapshots := make(map[int64]map[string]any, len(currentSnapshots))
+	for id, snapshot := range currentSnapshots {
+		providerSnapshots[id] = snapshot.ProviderData
 	}
 	scan := domain.NewCourseScan(courseID, principal.AgentID, time.Now())
 	scan, err = u.scanRepository.Start(ctx, scan)
@@ -77,7 +84,7 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 		return nil, apperr.Internal("Course scan repository returned no persisted scan")
 	}
 
-	scanData, err := u.lmsDataService.SynchronizeCourse(ctx, principal, courseID, lastCompletedAt)
+	scanData, err := u.lmsDataService.SynchronizeCourse(ctx, principal, courseID, providerSnapshots)
 	if err != nil {
 		return nil, err
 	}
@@ -90,22 +97,56 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 		return nil, err
 	}
 
-	scanItems := make([]domain.ScanItem, len(scanData.ChangedContents))
-	contentItemIDs := make([]int64, len(scanData.ChangedContents))
-	for i, content := range scanData.ChangedContents {
-		scanItems[i] = domain.ScanItem{
-			ContentItemID: content.ID,
-			HTML:          content.HTML,
+	scanItems := make([]domain.ScanItem, 0, len(scanData.Contents))
+	contentItemIDs := make([]int64, 0, len(scanData.Contents))
+	scannedItemIDs := make(map[int64]struct{}, len(scanData.Contents))
+	pendingSnapshots := make([]domain.ContentScanSnapshot, 0, len(scanData.Contents))
+	for _, content := range scanData.Contents {
+		previous, existed := currentSnapshots[content.ID]
+		if !content.HTMLFetched {
+			if !existed || previous.ContentHash == "" {
+				return nil, apperr.Internal("LMS skipped fetching content without an accessibility snapshot")
+			}
+			providerData := content.Snapshot
+			if providerData == nil {
+				providerData = previous.ProviderData
+			}
+			pendingSnapshots = append(pendingSnapshots, domain.ContentScanSnapshot{
+				ContentItemID: content.ID, ContentHash: previous.ContentHash,
+				ProviderData: providerData, LastScannedAt: previous.LastScannedAt,
+			})
+			continue
 		}
-		contentItemIDs[i] = content.ID
+		contentHash := hashContent(content.HTML)
+		if existed && previous.ContentHash == contentHash {
+			providerData := content.Snapshot
+			if providerData == nil {
+				providerData = previous.ProviderData
+			}
+			pendingSnapshots = append(pendingSnapshots, domain.ContentScanSnapshot{
+				ContentItemID: content.ID, ContentHash: contentHash,
+				ProviderData: providerData, LastScannedAt: previous.LastScannedAt,
+			})
+			continue
+		}
+		scanItems = append(scanItems, domain.ScanItem{ContentItemID: content.ID, HTML: content.HTML})
+		contentItemIDs = append(contentItemIDs, content.ID)
+		scannedItemIDs[content.ID] = struct{}{}
+		pendingSnapshots = append(pendingSnapshots, domain.ContentScanSnapshot{
+			ContentItemID: content.ID, ContentHash: contentHash,
+			ProviderData: content.Snapshot,
+		})
 	}
 
 	if progress != nil {
 		progress("scanning")
 	}
-	scanResult, err := u.scanner.ScanContent(ctx, scanItems)
-	if err != nil {
-		return nil, err
+	scanResult := domain.ScanContentResult{}
+	if len(scanItems) > 0 {
+		scanResult, err = u.scanner.ScanContent(ctx, scanItems)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	if progress != nil {
@@ -169,8 +210,17 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 	}); err != nil {
 		return nil, err
 	}
-	scan.Complete(time.Now())
+	scannedAt := time.Now()
+	for i := range pendingSnapshots {
+		if _, scanned := scannedItemIDs[pendingSnapshots[i].ContentItemID]; scanned {
+			pendingSnapshots[i].LastScannedAt = &scannedAt
+		}
+	}
+	scan.Complete(scannedAt)
 	if err := u.scanRepository.Complete(ctx, scan); err != nil {
+		return nil, err
+	}
+	if err := u.contentSnapshots.SaveMany(ctx, pendingSnapshots); err != nil {
 		return nil, err
 	}
 	if issues == nil {

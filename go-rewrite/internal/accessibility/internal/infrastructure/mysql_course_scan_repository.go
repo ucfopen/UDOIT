@@ -17,20 +17,6 @@ func NewMySQLCourseScanRepository(db *sql.DB) *MySQLCourseScanRepository {
 	return &MySQLCourseScanRepository{queries: accessibilitysqlc.New(db)}
 }
 
-func (r *MySQLCourseScanRepository) LastCompletedAt(ctx context.Context, courseID int64) (time.Time, error) {
-	completedAt, err := r.queries.GetLastCompletedCourseScan(ctx, uint64(courseID))
-	if err == sql.ErrNoRows {
-		return time.Time{}, nil
-	}
-	if err != nil {
-		return time.Time{}, err
-	}
-	if !completedAt.Valid {
-		return time.Time{}, nil
-	}
-	return completedAt.Time, nil
-}
-
 func (r *MySQLCourseScanRepository) Start(ctx context.Context, scan *domain.CourseScan) (*domain.CourseScan, error) {
 	result, err := r.queries.CreateCourseScan(ctx, accessibilitysqlc.CreateCourseScanParams{
 		CourseID:  uint64(scan.CourseID),

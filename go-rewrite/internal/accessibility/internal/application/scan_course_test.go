@@ -12,10 +12,10 @@ import (
 	"rewritetest/internal/shared/auth"
 )
 
-type scanCourseDataServiceFunc func(context.Context, auth.Principal, int64, time.Time) (lms.CourseSynchronization, error)
+type scanCourseDataServiceFunc func(context.Context, auth.Principal, int64, map[int64]map[string]any) (lms.CourseSynchronization, error)
 
-func (f scanCourseDataServiceFunc) SynchronizeCourse(ctx context.Context, principal auth.Principal, courseID int64, changedSince time.Time) (lms.CourseSynchronization, error) {
-	return f(ctx, principal, courseID, changedSince)
+func (f scanCourseDataServiceFunc) SynchronizeCourse(ctx context.Context, principal auth.Principal, courseID int64, snapshots map[int64]map[string]any) (lms.CourseSynchronization, error) {
+	return f(ctx, principal, courseID, snapshots)
 }
 
 type scanCourseReferenceServiceFunc func(context.Context, auth.Principal, lms.AddFileReferencesRequest) error
@@ -46,13 +46,30 @@ type scanCourseRepository struct {
 	complete func(*domain.CourseScan) error
 }
 
-func (scanCourseRepository) LastCompletedAt(context.Context, int64) (time.Time, error) {
-	return time.Time{}, nil
+type scanCourseSnapshots struct {
+	current map[int64]domain.ContentScanSnapshot
+	saved   []domain.ContentScanSnapshot
 }
+
+func (r *scanCourseSnapshots) GetByCourseID(context.Context, int64) (map[int64]domain.ContentScanSnapshot, error) {
+	if r.current == nil {
+		return map[int64]domain.ContentScanSnapshot{}, nil
+	}
+	return r.current, nil
+}
+func (r *scanCourseSnapshots) GetByContentItemID(context.Context, int64) (domain.ContentScanSnapshot, bool, error) {
+	return domain.ContentScanSnapshot{}, false, nil
+}
+func (r *scanCourseSnapshots) SaveMany(_ context.Context, snapshots []domain.ContentScanSnapshot) error {
+	r.saved = append(r.saved, snapshots...)
+	return nil
+}
+
 func (scanCourseRepository) Start(_ context.Context, scan *domain.CourseScan) (*domain.CourseScan, error) {
 	scan.SetID(123)
 	return scan, nil
 }
+
 func (r scanCourseRepository) Complete(_ context.Context, scan *domain.CourseScan) error {
 	if r.complete != nil {
 		return r.complete(scan)
@@ -60,6 +77,51 @@ func (r scanCourseRepository) Complete(_ context.Context, scan *domain.CourseSca
 	return nil
 }
 
+func TestScanCourseSkipsScannerForMatchingHashAndRefreshesProviderSnapshot(t *testing.T) {
+	html := "<p>unchanged</p>"
+	previousScannedAt := time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)
+	snapshotRepository := &scanCourseSnapshots{current: map[int64]domain.ContentScanSnapshot{
+		21: {ContentItemID: 21, ContentHash: hashContent(html), ProviderData: map[string]any{"version": "old"}, LastScannedAt: &previousScannedAt},
+	}}
+	scannerCalls := 0
+	var gotProviderSnapshots map[int64]map[string]any
+	issueRepository := &infrastructure.MockHTMLIssueRepository{
+		DeleteActiveByIDsFunc: func(context.Context, []int64) error { return nil },
+		CreateManyFunc:        func(context.Context, []*domain.HTMLIssue) ([]*domain.HTMLIssue, error) { return nil, nil },
+		GetByCourseFunc:       func(context.Context, int64) ([]*domain.HTMLIssue, error) { return []*domain.HTMLIssue{}, nil },
+	}
+	useCase := NewScanCourseUseCase(
+		issueRepository,
+		scanCourseFileIssueRepository{},
+		scanCourseDataServiceFunc(func(_ context.Context, _ auth.Principal, _ int64, snapshots map[int64]map[string]any) (lms.CourseSynchronization, error) {
+			gotProviderSnapshots = snapshots
+			return lms.CourseSynchronization{Contents: []lms.ScannableContent{{
+				ID: 21, HTML: html, HTMLFetched: true, Snapshot: map[string]any{"version": "new"},
+			}}}, nil
+		}),
+		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, lms.AddFileReferencesRequest) error { return nil }),
+		scanCourseScannerFunc(func(context.Context, []domain.ScanItem) (domain.ScanContentResult, error) {
+			scannerCalls++
+			return domain.ScanContentResult{}, nil
+		}),
+		scanCourseRepository{},
+		scanCourseReportCreatorFunc(func(context.Context, CreateReportCommand) error { return nil }),
+		snapshotRepository,
+	)
+
+	if _, err := useCase.Execute(context.Background(), auth.Principal{AgentID: 17}, 42); err != nil {
+		t.Fatalf("Execute returned error: %v", err)
+	}
+	if gotProviderSnapshots[21]["version"] != "old" {
+		t.Fatalf("LMS received snapshots %v, want the prior provider snapshot", gotProviderSnapshots)
+	}
+	if scannerCalls != 0 {
+		t.Fatalf("scanner called %d times for unchanged content, want none", scannerCalls)
+	}
+	if len(snapshotRepository.saved) != 1 || snapshotRepository.saved[0].ProviderData["version"] != "new" || snapshotRepository.saved[0].LastScannedAt == nil || !snapshotRepository.saved[0].LastScannedAt.Equal(previousScannedAt) {
+		t.Fatalf("saved snapshot = %+v, want new provider data and original scan date", snapshotRepository.saved)
+	}
+}
 func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 	oldIssue := domain.RehydrateHTMLIssue(3, 10, "old_rule", "/html/body/p", domain.IssueStatusActive, domain.IssueSeveritySuggestion, 0, time.Time{}, map[string]any{"message": "existing"}, time.Now(), time.Now())
 	newIssue := domain.RehydrateHTMLIssue(4, 11, "new_rule", "/html/body/img", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, map[string]any{"message": "new"}, time.Now(), time.Now())
@@ -83,8 +145,8 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 	useCase := NewScanCourseUseCase(
 		repository,
 		scanCourseFileIssueRepository{},
-		scanCourseDataServiceFunc(func(context.Context, auth.Principal, int64, time.Time) (lms.CourseSynchronization, error) {
-			return lms.CourseSynchronization{ChangedContents: []lms.ScannableContent{{ID: 11, HTML: "<img>"}}}, nil
+		scanCourseDataServiceFunc(func(context.Context, auth.Principal, int64, map[int64]map[string]any) (lms.CourseSynchronization, error) {
+			return lms.CourseSynchronization{Contents: []lms.ScannableContent{{ID: 11, HTML: "<img>", HTMLFetched: true}}}, nil
 		}),
 		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, lms.AddFileReferencesRequest) error { return nil }),
 		scanCourseScannerFunc(func(context.Context, []domain.ScanItem) (domain.ScanContentResult, error) {
@@ -100,6 +162,7 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 			}
 			return nil
 		}),
+		&scanCourseSnapshots{},
 	)
 
 	var stages []string
@@ -137,7 +200,7 @@ func TestScanCourseDoesNotCompleteWhenReportCreationFails(t *testing.T) {
 	useCase := NewScanCourseUseCase(
 		issueRepository,
 		scanCourseFileIssueRepository{},
-		scanCourseDataServiceFunc(func(context.Context, auth.Principal, int64, time.Time) (lms.CourseSynchronization, error) {
+		scanCourseDataServiceFunc(func(context.Context, auth.Principal, int64, map[int64]map[string]any) (lms.CourseSynchronization, error) {
 			return lms.CourseSynchronization{}, nil
 		}),
 		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, lms.AddFileReferencesRequest) error { return nil }),
@@ -154,6 +217,7 @@ func TestScanCourseDoesNotCompleteWhenReportCreationFails(t *testing.T) {
 			}
 			return reportErr
 		}),
+		&scanCourseSnapshots{},
 	)
 
 	if _, err := useCase.Execute(context.Background(), auth.Principal{AgentID: 17}, 42); !errors.Is(err, reportErr) {

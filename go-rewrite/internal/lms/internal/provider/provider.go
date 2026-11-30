@@ -25,6 +25,7 @@ type Provider interface {
 	CanReadCourseContent(context.Context, int64, Course) (bool, error)
 	GetContent(context.Context, int64, Course, []ContentItem) (ContentSnapshot, error)
 	GetContentHTML(context.Context, int64, Course, ContentItem) (string, error)
+	FetchContentItem(context.Context, int64, Course, ContentItem) (Content, error)
 	UpdateContentHTML(context.Context, int64, Course, ContentItem, string) error
 	ResolveFileReferences(context.Context, Course, []Reference, []File) ([]ResolvedReference, error)
 	BeginFileUpload(context.Context, int64, Course, File, string, int64) (UploadTarget, error)

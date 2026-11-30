@@ -12,6 +12,7 @@ type ContentItem struct {
 	ID           int64
 	ExternalID   string
 	ExternalData map[string]any
+	Snapshot     map[string]any
 }
 
 type ContentSnapshot struct {
@@ -25,6 +26,8 @@ type Content struct {
 	ExternalID   string
 	ExternalData map[string]any
 	HTML         string
+	HTMLFetched  bool
+	Snapshot     map[string]any
 }
 
 type File struct {
