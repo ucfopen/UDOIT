@@ -3,6 +3,11 @@ SELECT id, file_id, reviewer_id, reviewed_on, replacement_file_id, created_at, u
 FROM file_issue
 WHERE id = sqlc.arg('id');
 
+-- name: GetFileIssueByFileID :one
+SELECT id, file_id, reviewer_id, reviewed_on, replacement_file_id, created_at, updated_at
+FROM file_issue
+WHERE file_id = sqlc.arg('file_id');
+
 -- name: GetFileIssuesByCourseID :many
 SELECT fi.id, fi.file_id, fi.reviewer_id, fi.reviewed_on, fi.replacement_file_id, fi.created_at, fi.updated_at
 FROM file_issue fi

@@ -98,6 +98,29 @@ func (r *MySQLFileIssueRepository) GetByID(ctx context.Context, ID int64) (*doma
 	return rehydratedFileIssue, nil
 }
 
+func (r *MySQLFileIssueRepository) GetByFileID(ctx context.Context, fileID int64) (*domain.FileIssue, error) {
+	issue, err := r.queries.GetFileIssueByFileID(ctx, uint64(fileID))
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var reviewerID *int64
+	var reviewedOn *time.Time
+	var replacementFileID *int64
+	if issue.ReviewerID.Valid {
+		reviewerID = &issue.ReviewerID.Int64
+	}
+	if issue.ReviewedOn.Valid {
+		reviewedOn = &issue.ReviewedOn.Time
+	}
+	if issue.ReplacementFileID.Valid {
+		replacementFileID = &issue.ReplacementFileID.Int64
+	}
+	return domain.RehydrateFileIssue(int64(issue.ID), int64(issue.FileID), reviewerID, reviewedOn, replacementFileID, issue.CreatedAt, issue.UpdatedAt)
+}
+
 func (r *MySQLFileIssueRepository) GetByCourseID(ctx context.Context, courseID int64) ([]*domain.FileIssue, error) {
 	rows, err := r.queries.GetFileIssuesByCourseIDForDashboard(ctx, uint64(courseID))
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"rewritetest/internal/accessibility/internal/application"
 	"rewritetest/internal/accessibility/internal/domain"
 	"rewritetest/internal/accessibility/internal/infrastructure"
+	"rewritetest/internal/lms"
 	"rewritetest/internal/shared/auth"
 	sharedAuth "rewritetest/internal/shared/auth"
 	"rewritetest/internal/shared/http/middleware"
@@ -56,6 +57,12 @@ func (f reportHistoryUseCaseFunc) Execute(ctx context.Context, query application
 type scanContentItemUseCaseFunc func(context.Context, application.ScanContentItemCommand) ([]*domain.HTMLIssue, error)
 
 func (f scanContentItemUseCaseFunc) Execute(ctx context.Context, command application.ScanContentItemCommand) ([]*domain.HTMLIssue, error) {
+	return f(ctx, command)
+}
+
+type revertFileReplacementUseCaseFunc func(context.Context, application.RevertFileReplacementCommand) (lms.File, error)
+
+func (f revertFileReplacementUseCaseFunc) Execute(ctx context.Context, command application.RevertFileReplacementCommand) (lms.File, error) {
 	return f(ctx, command)
 }
 
@@ -115,7 +122,7 @@ func TestFixHTMLIssueRouteSendsHTMLAndMarksIssueFixed(t *testing.T) {
 		}
 		return []*domain.HTMLIssue{rescannedIssue}, nil
 	})
-	handler := NewHandler(nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil, scanUseCase)
+	handler := NewHandler(nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil, nil, scanUseCase)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
@@ -165,7 +172,7 @@ func TestFixHTMLIssueRouteReturnsPartialSuccessWhenRescanFails(t *testing.T) {
 	scanUseCase := scanContentItemUseCaseFunc(func(context.Context, application.ScanContentItemCommand) ([]*domain.HTMLIssue, error) {
 		return nil, errors.New("scanner unavailable")
 	})
-	handler := NewHandler(nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil, scanUseCase)
+	handler := NewHandler(nil, nil, fixUseCase, nil, nil, nil, nil, nil, nil, nil, scanUseCase)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: auth.Principal{AgentID: 17, TenantID: 7}})
@@ -205,7 +212,7 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 		}
 		return issues, nil
 	})
-	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, testCourseContentAuthorizer(), nil)
+	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, nil, testCourseContentAuthorizer(), nil)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
@@ -248,7 +255,7 @@ func TestScanCourseRouteChecksLMSReadPermissionBeforeJoiningScan(t *testing.T) {
 		scanRuns++
 		return nil, nil
 	})
-	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, authorizer, nil)
+	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, nil, authorizer, nil)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
@@ -282,7 +289,7 @@ func TestScanContentItemRouteReturnsRefreshedIssues(t *testing.T) {
 		}
 		return issues, nil
 	})
-	handler := NewHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, useCase)
+	handler := NewHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, useCase)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
@@ -306,7 +313,7 @@ func TestScanContentItemRouteReturnsRefreshedIssues(t *testing.T) {
 
 func TestScanContentItemRouteValidatesIDAndConfiguration(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	handler := NewHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	handler := NewHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: auth.Principal{AgentID: 17, TenantID: 7}})
@@ -320,6 +327,51 @@ func TestScanContentItemRouteValidatesIDAndConfiguration(t *testing.T) {
 	router.ServeHTTP(unconfiguredResponse, httptest.NewRequest(http.MethodPost, "/accessibility/scan/content-items/12", nil))
 	if unconfiguredResponse.Code != http.StatusInternalServerError {
 		t.Fatalf("unconfigured scan status = %d, want 500", unconfiguredResponse.Code)
+	}
+}
+
+func TestRevertFileReplacementRouteReturnsUpdatedOriginalFile(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	principal := auth.Principal{AgentID: 17, TenantID: 7, CourseID: 42}
+	var gotCommand application.RevertFileReplacementCommand
+	useCase := revertFileReplacementUseCaseFunc(func(_ context.Context, command application.RevertFileReplacementCommand) (lms.File, error) {
+		gotCommand = command
+		return lms.File{ID: 34, CourseID: 42, FileName: "original.pdf", ExternalID: "file:34", UpdatedAt: time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)}, nil
+	})
+	handler := NewHandler(nil, nil, nil, nil, nil, nil, nil, useCase, nil, testCourseContentAuthorizer(), nil)
+	router := gin.New()
+	router.Use(middleware.ErrorHandler())
+	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/accessibility/files/34/revert", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("unexpected revert status %d: %s", response.Code, response.Body.String())
+	}
+	if gotCommand.Principal != principal || gotCommand.FileID != 34 {
+		t.Fatalf("unexpected revert command: %+v", gotCommand)
+	}
+	var body struct {
+		File fileResponse `json:"file"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode revert response: %v", err)
+	}
+	if body.File.ID != 34 || body.File.FileName != "original.pdf" || body.File.Reviewed || body.File.ReplacementFileID != nil {
+		t.Fatalf("unexpected revert response: %+v", body)
+	}
+}
+
+func TestRevertFileReplacementRouteValidatesFileID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	handler := NewHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	router := gin.New()
+	router.Use(middleware.ErrorHandler())
+	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: auth.Principal{AgentID: 17, TenantID: 7}})
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/accessibility/files/nope/revert", nil))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid file ID status = %d, want 400: %s", response.Code, response.Body.String())
 	}
 }
 
@@ -337,7 +389,7 @@ func TestReportHistoryRouteReturnsSummariesAndSingleReportRouteIsAbsent(t *testi
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	authorizer := courseContentAuthorizerFunc(func(context.Context, auth.Principal, int64) (bool, error) { return true, nil })
-	handler := NewHandler(nil, useCase, nil, nil, nil, nil, nil, nil, authorizer, nil)
+	handler := NewHandler(nil, useCase, nil, nil, nil, nil, nil, nil, nil, authorizer, nil)
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
 	historyResponse := httptest.NewRecorder()
 	router.ServeHTTP(historyResponse, httptest.NewRequest(http.MethodGet, "/accessibility/courses/42/reports", nil))
@@ -377,7 +429,7 @@ func TestGetHTMLIssueContentRouteReturnsCurrentHTML(t *testing.T) {
 		}
 		return `<main><img src="image.png"></main>`, nil
 	}))
-	handler := NewHandler(nil, nil, nil, getUseCase, nil, nil, nil, nil, nil, nil)
+	handler := NewHandler(nil, nil, nil, getUseCase, nil, nil, nil, nil, nil, nil, nil)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})

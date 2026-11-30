@@ -61,6 +61,10 @@ func (r reportFileIssueRepository) GetByID(context.Context, int64) (*domain.File
 	return nil, nil
 }
 
+func (r reportFileIssueRepository) GetByFileID(context.Context, int64) (*domain.FileIssue, error) {
+	return nil, nil
+}
+
 func (r reportFileIssueRepository) GetByCourseID(context.Context, int64) ([]*domain.FileIssue, error) {
 	return r.issues, nil
 }

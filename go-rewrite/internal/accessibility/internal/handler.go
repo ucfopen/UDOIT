@@ -11,6 +11,7 @@ import (
 	"rewritetest/internal/accessibility/internal/application"
 	"rewritetest/internal/accessibility/internal/domain"
 	"rewritetest/internal/auth"
+	"rewritetest/internal/lms"
 	"rewritetest/internal/realtime"
 	"rewritetest/internal/shared/apperr"
 	sharedAuth "rewritetest/internal/shared/auth"
@@ -30,8 +31,11 @@ type Handler struct {
 	markFileAsReviewedUseCase      *application.MarkFileAsReviewedUseCase
 	beginFileReplacementUseCase    *application.BeginFileReplacementUseCase
 	completeFileReplacementUseCase *application.CompleteFileReplacementUseCase
-	scanCoordinator                *scanCoordinator
-	scanCourseProgressUseCase      interface {
+	revertFileReplacementUseCase   interface {
+		Execute(context.Context, application.RevertFileReplacementCommand) (lms.File, error)
+	}
+	scanCoordinator           *scanCoordinator
+	scanCourseProgressUseCase interface {
 		ExecuteWithProgress(context.Context, sharedAuth.Principal, int64, func(string)) ([]*domain.HTMLIssue, error)
 	}
 	scanContentItemUseCase interface {
@@ -55,6 +59,9 @@ func NewHandler(
 	markFileAsReviewedUseCase *application.MarkFileAsReviewedUseCase,
 	beginFileReplacementUseCase *application.BeginFileReplacementUseCase,
 	completeFileReplacementUseCase *application.CompleteFileReplacementUseCase,
+	revertFileReplacementUseCase interface {
+		Execute(context.Context, application.RevertFileReplacementCommand) (lms.File, error)
+	},
 	scanPublisher realtime.Publisher,
 	courseContentAuthorizer interface {
 		CanReadCourseContent(context.Context, sharedAuth.Principal, int64) (bool, error)
@@ -71,6 +78,7 @@ func NewHandler(
 		markFileAsReviewedUseCase:      markFileAsReviewedUseCase,
 		beginFileReplacementUseCase:    beginFileReplacementUseCase,
 		completeFileReplacementUseCase: completeFileReplacementUseCase,
+		revertFileReplacementUseCase:   revertFileReplacementUseCase,
 		scanCoordinator:                newScanCoordinator(),
 		scanPublisher:                  scanPublisher,
 		courseContentAuthorizer:        courseContentAuthorizer,
@@ -94,6 +102,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authenticator auth.Authent
 	rg.PATCH("/mark-file-reviewed/issues/:id", h.handleMarkFileIssueAsReviewed)
 	rg.POST("/file-issues/:id/upload", h.handleBeginFileReplacement)
 	rg.POST("/file-issues/:id/upload/complete", h.handleCompleteFileReplacement)
+	rg.POST("/files/:id/revert", h.handleRevertFileReplacement)
 }
 
 func (h *Handler) handleGetHTMLIssueContent(c *gin.Context) {
@@ -189,16 +198,18 @@ type fileUploadInstructionResponse struct {
 }
 
 type fileResponse struct {
-	ID            int64          `json:"id"`
-	CourseID      int64          `json:"courseId"`
-	IsReplacement bool           `json:"isReplacement"`
-	FileName      string         `json:"fileName"`
-	FileType      string         `json:"fileType"`
-	UpdatedAt     string         `json:"updatedAt"`
-	FileSize      int64          `json:"fileSize"`
-	DownloadURL   string         `json:"downloadUrl"`
-	ExternalID    string         `json:"externalId"`
-	ExternalData  map[string]any `json:"externalData"`
+	ID                int64          `json:"id"`
+	CourseID          int64          `json:"courseId"`
+	IsReplacement     bool           `json:"isReplacement"`
+	Reviewed          bool           `json:"reviewed"`
+	ReplacementFileID *int64         `json:"replacementFileId,omitempty"`
+	FileName          string         `json:"fileName"`
+	FileType          string         `json:"fileType"`
+	UpdatedAt         string         `json:"updatedAt"`
+	FileSize          int64          `json:"fileSize"`
+	DownloadURL       string         `json:"downloadUrl"`
+	ExternalID        string         `json:"externalId"`
+	ExternalData      map[string]any `json:"externalData"`
 }
 
 type htmlIssueResponse struct {
@@ -340,6 +351,42 @@ func (h *Handler) handleCompleteFileReplacement(c *gin.Context) {
 		FileSize: file.FileSize, DownloadURL: file.DownloadURL, ExternalID: file.ExternalID,
 		ExternalData: file.ExternalData,
 	}})
+}
+
+func (h *Handler) handleRevertFileReplacement(c *gin.Context) {
+	principal, ok := sharedAuth.GetPrincipal(c)
+	if !ok {
+		c.Error(apperr.Unauthorized())
+		return
+	}
+	fileID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		c.Error(apperr.Validation("File ID must be a valid positive integer"))
+		return
+	}
+	if fileID <= 0 {
+		c.Error(apperr.Validation("File ID must be a valid positive integer"))
+		return
+	}
+	if h.revertFileReplacementUseCase == nil {
+		c.Error(apperr.Internal("File replacement reversion is not configured"))
+		return
+	}
+	original, err := h.revertFileReplacementUseCase.Execute(c.Request.Context(), application.RevertFileReplacementCommand{
+		Principal: principal,
+		FileID:    fileID,
+	})
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, map[string]any{"file": fileResponse{
+		ID: original.ID, CourseID: original.CourseID, IsReplacement: original.IsReplacement,
+		Reviewed: false,
+		FileName: original.FileName, FileType: original.FileType, UpdatedAt: original.UpdatedAt.Format(time.RFC3339),
+		FileSize: original.FileSize, DownloadURL: original.DownloadURL, ExternalID: original.ExternalID,
+		ExternalData: original.ExternalData,
+	}, "reviewed": false, "replacementFileId": nil})
 }
 
 func parseFileIssueID(c *gin.Context) (int64, error) {

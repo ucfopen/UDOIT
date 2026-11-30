@@ -37,6 +37,10 @@ func (scanCourseFileIssueRepository) DeleteByFileID(context.Context, int64) erro
 func (scanCourseFileIssueRepository) GetByID(context.Context, int64) (*domain.FileIssue, error) {
 	return nil, nil
 }
+
+func (scanCourseFileIssueRepository) GetByFileID(context.Context, int64) (*domain.FileIssue, error) {
+	return nil, nil
+}
 func (scanCourseFileIssueRepository) GetByCourseID(context.Context, int64) ([]*domain.FileIssue, error) {
 	return nil, nil
 }

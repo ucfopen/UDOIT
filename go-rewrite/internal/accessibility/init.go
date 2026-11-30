@@ -88,6 +88,11 @@ func New(
 		fileUploader,
 		fileUploadSessionRepository,
 	)
+	revertFileReplacementUseCase := application.NewRevertFileReplacementUseCase(
+		fileIssueRepository,
+		fileDataService,
+		courseRetriever,
+	)
 	handler := internal.NewHandler(
 		scanCourseUseCase,
 		application.NewGetReportHistoryUseCase(reportRepository),
@@ -96,6 +101,7 @@ func New(
 		markFileAsReviewedUseCase,
 		beginFileReplacementUseCase,
 		completeFileReplacementUseCase,
+		revertFileReplacementUseCase,
 		realtimePublisher,
 		courseContentAuthorizer,
 		scanContentItemUseCase,

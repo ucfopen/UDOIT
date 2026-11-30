@@ -42,6 +42,9 @@ const uploadFileIssueIDInput = document.getElementById("upload-file-issue-id");
 const replacementFileInput = document.getElementById("replacement-file");
 const replaceFileButton = document.getElementById("begin-file-upload");
 const uploadStatusEl = document.getElementById("upload-status");
+const revertFileButton = document.getElementById("revert-file");
+const revertFileIDInput = document.getElementById("revert-file-id");
+const revertStatusEl = document.getElementById("revert-status");
 
 const storedDefaults = loadDefaults();
 applyDefaults(storedDefaults);
@@ -411,6 +414,31 @@ replaceFileButton.addEventListener("click", async () => {
   } catch (error) {
     uploadStatusEl.textContent = error instanceof Error ? error.message : String(error);
     uploadStatusEl.classList.add("error");
+  }
+});
+
+revertFileButton.addEventListener("click", async () => {
+  const fileID = Number(revertFileIDInput.value || 0);
+  if (!fileID) {
+    revertStatusEl.textContent = "Enter a valid original file ID";
+    revertStatusEl.classList.add("error");
+    return;
+  }
+
+  revertStatusEl.textContent = "Reverting file references...";
+  revertStatusEl.classList.remove("error");
+  try {
+    const response = await requestJSON(`/go/accessibility/files/${fileID}/revert`, { method: "POST" });
+    renderPayload(response.payload);
+    if (!response.ok) {
+      throw new Error(response.payload?.error?.message || `Revert failed (${response.status})`);
+    }
+    revertStatusEl.textContent = "Replacement reverted; original file issue reopened";
+    const courseID = launchedCourseID || Number(courseIDInput.value || 0);
+    if (courseID) await loadReportHistory(courseID);
+  } catch (error) {
+    revertStatusEl.textContent = error instanceof Error ? error.message : String(error);
+    revertStatusEl.classList.add("error");
   }
 });
 

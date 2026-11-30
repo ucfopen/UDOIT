@@ -14,6 +14,7 @@ import (
 
 type FileIssueReader interface {
 	GetByID(context.Context, int64) (*domain.FileIssue, error)
+	GetByFileID(context.Context, int64) (*domain.FileIssue, error)
 	DeleteByFileID(context.Context, int64) error
 	Update(context.Context, *domain.FileIssue) error
 }
@@ -193,8 +194,8 @@ func (u *CompleteFileReplacementUseCase) Execute(ctx context.Context, cmd Comple
 }
 
 type RevertFileReplacementCommand struct {
-	Principal   auth.Principal
-	FileIssueID int64
+	Principal auth.Principal
+	FileID    int64
 }
 
 type RevertFileReplacementUseCase struct {
@@ -216,9 +217,23 @@ func NewRevertFileReplacementUseCase(
 }
 
 func (u *RevertFileReplacementUseCase) Execute(ctx context.Context, cmd RevertFileReplacementCommand) (lms.File, error) {
-	original, course, issue, err := loadFileContext(ctx, u.fileIssueReader, u.fileDataService, u.courseRetriever, cmd.Principal, cmd.FileIssueID)
+	issue, err := u.fileIssueReader.GetByFileID(ctx, cmd.FileID)
 	if err != nil {
 		return lms.File{}, err
+	}
+	if issue == nil {
+		return lms.File{}, apperr.New(apperr.CodeNotFound, "File issue not found")
+	}
+	original, err := u.fileDataService.GetFile(ctx, issue.FileID())
+	if err != nil {
+		return lms.File{}, err
+	}
+	course, err := u.courseRetriever.GetCourse(ctx, original.CourseID)
+	if err != nil {
+		return lms.File{}, err
+	}
+	if course.TenantID != cmd.Principal.TenantID || (cmd.Principal.CourseID > 0 && cmd.Principal.CourseID != course.ID) {
+		return lms.File{}, apperr.New(apperr.CodeNotFound, "Course not found")
 	}
 	if !issue.IsReviewed() {
 		return lms.File{}, apperr.New(apperr.CodeConflict, "File does not have an active replacement")
