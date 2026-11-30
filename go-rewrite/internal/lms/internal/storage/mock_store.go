@@ -13,6 +13,7 @@ type MockStore struct {
 	ContentByCourseFunc           func(ctx context.Context, courseID int64) ([]record.Content, error)
 	UpsertContentFunc             func(ctx context.Context, content []record.Content) ([]record.Content, error)
 	DeleteContentByIDsFunc        func(ctx context.Context, contentIDs []int64) error
+	SyncHierarchyFunc             func(ctx context.Context, courseID int64, nodes []record.HierarchyNode, memberships []record.ResourceMembership) error
 	FileByIDFunc                  func(ctx context.Context, fileID int64) (record.File, bool, error)
 	CreateFileFunc                func(ctx context.Context, file record.File) (record.File, error)
 	FilesByCourseFunc             func(ctx context.Context, courseID int64) ([]record.File, error)
@@ -71,6 +72,13 @@ func (m *MockStore) DeleteContentByIDs(ctx context.Context, contentIDs []int64) 
 		return m.DeleteContentByIDsFunc(ctx, contentIDs)
 	}
 	panic("DeleteContentByIDsFunc not implemented")
+}
+
+func (m *MockStore) SyncHierarchy(ctx context.Context, courseID int64, nodes []record.HierarchyNode, memberships []record.ResourceMembership) error {
+	if m.SyncHierarchyFunc != nil {
+		return m.SyncHierarchyFunc(ctx, courseID, nodes, memberships)
+	}
+	return nil
 }
 
 func (m *MockStore) FileByID(ctx context.Context, fileID int64) (record.File, bool, error) {

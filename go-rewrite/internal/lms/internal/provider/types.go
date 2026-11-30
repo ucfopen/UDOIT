@@ -58,6 +58,7 @@ type HierarchyNode struct {
 // have multiple memberships, and ExternalData may retain placement-specific details
 // needed by the provider when replacing or otherwise operating on that placement.
 type ResourceMembership struct {
+	ExternalID          string
 	HierarchyExternalID string
 	ResourceKind        string
 	ResourceExternalID  string

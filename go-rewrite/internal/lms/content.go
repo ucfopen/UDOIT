@@ -49,6 +49,7 @@ type HierarchyNode struct {
 }
 
 type ResourceMembership struct {
+	ExternalID          string
 	HierarchyExternalID string
 	ResourceKind        string
 	ResourceExternalID  string
@@ -129,6 +130,7 @@ func (m *Service) GetCourseContent(ctx context.Context, req GetCourseContentRequ
 	resourceMemberships := make([]ResourceMembership, len(snapshot.ResourceMemberships))
 	for i, membership := range snapshot.ResourceMemberships {
 		resourceMemberships[i] = ResourceMembership{
+			ExternalID:          membership.ExternalID,
 			HierarchyExternalID: membership.HierarchyExternalID,
 			ResourceKind:        membership.ResourceKind, ResourceExternalID: membership.ResourceExternalID,
 			Position: membership.Position, ExternalData: membership.ExternalData,

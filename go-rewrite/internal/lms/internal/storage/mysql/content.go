@@ -34,7 +34,7 @@ func (r *Store) ContentByCourse(ctx context.Context, courseID int64) ([]record.C
 	}
 	contentItems := make([]record.Content, 0, len(rows))
 	for _, row := range rows {
-		contentItem, err := r.contentFromRow(lmssqlc.GetContentItemByIDRow(row))
+		contentItem, err := r.contentFromRow(row)
 		if err != nil {
 			return nil, err
 		}
@@ -110,7 +110,7 @@ func (r *Store) contentByIDTx(ctx context.Context, queries *lmssqlc.Queries, id 
 	return r.contentFromRow(row)
 }
 
-func (r *Store) contentFromRow(row lmssqlc.GetContentItemByIDRow) (record.Content, error) {
+func (r *Store) contentFromRow(row lmssqlc.ContentItem) (record.Content, error) {
 	var externalData map[string]any
 	if err := json.Unmarshal(row.ExternalData, &externalData); err != nil {
 		return record.Content{}, err

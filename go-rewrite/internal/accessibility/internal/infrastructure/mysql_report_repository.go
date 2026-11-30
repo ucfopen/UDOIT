@@ -59,7 +59,14 @@ func (r *MySQLReportRepository) GetHistoryByCourseID(ctx context.Context, course
 	}
 	reports := make([]*domain.Report, 0, len(rows))
 	for _, row := range rows {
-		report, err := r.reportFromRow(row)
+		report, err := r.reportFromRow(accessibilitysqlc.Report{
+			ID: row.ID, CourseID: row.CourseID, CourseScanID: row.CourseScanID,
+			ErrorCount: row.ErrorCount, SuggestionCount: row.SuggestionCount, FileCount: row.FileCount,
+			ItemsScanned: row.ItemsScanned, ScanRules: row.ScanRules,
+			FilesTotal: row.FilesTotal, FilesReviewed: row.FilesReviewed, FilesPendingReview: row.FilesPendingReview,
+			ScannerVersion: row.ScannerVersion, ScannedBy: row.ScannedBy, ContentFixed: row.ContentFixed,
+			ContentResolved: row.ContentResolved, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		})
 		if err != nil {
 			return nil, err
 		}

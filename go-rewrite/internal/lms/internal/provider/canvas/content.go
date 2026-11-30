@@ -374,6 +374,7 @@ func buildCanvasHierarchy(
 				}
 			}
 			placements = append(placements, provider.ResourceMembership{
+				ExternalID:          "module-item:" + strconv.FormatInt(item.ID, 10),
 				HierarchyExternalID: moduleExternalID,
 				ResourceKind:        resourceKind,
 				ResourceExternalID:  resourceExternalID,

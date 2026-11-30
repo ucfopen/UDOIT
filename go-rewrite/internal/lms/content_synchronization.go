@@ -3,6 +3,7 @@ package lms
 import (
 	"context"
 
+	"rewritetest/internal/lms/internal/record"
 	"rewritetest/internal/shared/auth"
 )
 
@@ -81,6 +82,25 @@ func (m *Service) SynchronizeCourse(ctx context.Context, principal auth.Principa
 		}
 	}
 	if err := m.SyncFilesForCourse(ctx, courseID, filesToSync); err != nil {
+		return CourseSynchronization{}, err
+	}
+	hierarchyNodes := make([]record.HierarchyNode, len(externalContent.HierarchyNodes))
+	for i, node := range externalContent.HierarchyNodes {
+		hierarchyNodes[i] = record.HierarchyNode{
+			CourseID: courseID, ExternalID: node.ExternalID, ParentExternalID: node.ParentExternalID,
+			Kind: node.Kind, Title: node.Title, Position: node.Position, ExternalData: node.ExternalData,
+		}
+	}
+	resourceMemberships := make([]record.ResourceMembership, len(externalContent.ResourceMemberships))
+	for i, membership := range externalContent.ResourceMemberships {
+		resourceMemberships[i] = record.ResourceMembership{
+			CourseID: courseID, ExternalID: membership.ExternalID,
+			HierarchyExternalID: membership.HierarchyExternalID,
+			ResourceKind:        membership.ResourceKind, ResourceExternalID: membership.ResourceExternalID,
+			Position: membership.Position, ExternalData: membership.ExternalData,
+		}
+	}
+	if err := m.store.SyncHierarchy(ctx, courseID, hierarchyNodes, resourceMemberships); err != nil {
 		return CourseSynchronization{}, err
 	}
 	files, err := m.GetFilesByCourse(ctx, courseID)
