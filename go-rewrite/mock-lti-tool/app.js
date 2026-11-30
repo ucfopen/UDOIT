@@ -420,7 +420,7 @@ replaceFileButton.addEventListener("click", async () => {
 revertFileButton.addEventListener("click", async () => {
   const fileID = Number(revertFileIDInput.value || 0);
   if (!fileID) {
-    revertStatusEl.textContent = "Enter a valid original file ID";
+    revertStatusEl.textContent = "Enter a valid file issue ID";
     revertStatusEl.classList.add("error");
     return;
   }
@@ -428,7 +428,7 @@ revertFileButton.addEventListener("click", async () => {
   revertStatusEl.textContent = "Reverting file references...";
   revertStatusEl.classList.remove("error");
   try {
-    const response = await requestJSON(`/go/accessibility/files/${fileID}/revert`, { method: "POST" });
+    const response = await requestJSON(`/go/accessibility/file-issues/${fileID}/revert`, { method: "POST" });
     renderPayload(response.payload);
     if (!response.ok) {
       throw new Error(response.payload?.error?.message || `Revert failed (${response.status})`);

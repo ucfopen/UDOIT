@@ -287,7 +287,7 @@ func TestRevertFileReplacementRestoresReferencesAndUnreviewsOriginal(t *testing.
 	dataService := &replacementFileDataService{file: original, course: course, created: []lms.File{replacement}}
 	var updatedIssue *domain.FileIssue
 	issueReader := &infrastructure.MockFileIssueRepository{
-		GetByFileIDFunc: func(context.Context, int64) (*domain.FileIssue, error) { return issue, nil },
+		GetByIDFunc: func(context.Context, int64) (*domain.FileIssue, error) { return issue, nil },
 		UpdateFunc: func(_ context.Context, updated *domain.FileIssue) error {
 			updatedIssue = updated
 			return nil
@@ -295,7 +295,7 @@ func TestRevertFileReplacementRestoresReferencesAndUnreviewsOriginal(t *testing.
 	}
 	useCase := NewRevertFileReplacementUseCase(issueReader, dataService, dataService)
 
-	got, err := useCase.Execute(context.Background(), RevertFileReplacementCommand{Principal: principal, FileID: original.ID})
+	got, err := useCase.Execute(context.Background(), RevertFileReplacementCommand{Principal: principal, FileIssueID: issue.ID()})
 	if err != nil {
 		t.Fatalf("Execute returned error: %v", err)
 	}
@@ -320,10 +320,10 @@ func TestRevertFileReplacementRejectsUnreviewedOriginal(t *testing.T) {
 		created: []lms.File{{ID: 55, CourseID: course.ID, IsReplacement: true}},
 	}
 	useCase := NewRevertFileReplacementUseCase(
-		&infrastructure.MockFileIssueRepository{GetByFileIDFunc: func(context.Context, int64) (*domain.FileIssue, error) { return issue, nil }},
+		&infrastructure.MockFileIssueRepository{GetByIDFunc: func(context.Context, int64) (*domain.FileIssue, error) { return issue, nil }},
 		dataService, dataService,
 	)
-	if _, err := useCase.Execute(context.Background(), RevertFileReplacementCommand{Principal: principal, FileID: original.ID}); err == nil {
+	if _, err := useCase.Execute(context.Background(), RevertFileReplacementCommand{Principal: principal, FileIssueID: issue.ID()}); err == nil {
 		t.Fatal("expected unreviewed original to be rejected")
 	}
 	if dataService.revertedReplacement.ID != 0 {
@@ -345,11 +345,11 @@ func TestRevertFileReplacementLeavesIssueReviewedWhenProviderFails(t *testing.T)
 	}
 	updated := false
 	issueReader := &infrastructure.MockFileIssueRepository{
-		GetByFileIDFunc: func(context.Context, int64) (*domain.FileIssue, error) { return issue, nil },
-		UpdateFunc:      func(context.Context, *domain.FileIssue) error { updated = true; return nil },
+		GetByIDFunc: func(context.Context, int64) (*domain.FileIssue, error) { return issue, nil },
+		UpdateFunc:  func(context.Context, *domain.FileIssue) error { updated = true; return nil },
 	}
 	useCase := NewRevertFileReplacementUseCase(issueReader, dataService, dataService)
-	if _, err := useCase.Execute(context.Background(), RevertFileReplacementCommand{Principal: principal, FileID: original.ID}); err == nil {
+	if _, err := useCase.Execute(context.Background(), RevertFileReplacementCommand{Principal: principal, FileIssueID: issue.ID()}); err == nil {
 		t.Fatal("expected provider error")
 	}
 	if updated || !issue.IsReviewed() {
@@ -365,10 +365,10 @@ func TestRevertFileReplacementRejectsWrongTenant(t *testing.T) {
 	course.TenantID++
 	dataService := &replacementFileDataService{file: original, course: course}
 	useCase := NewRevertFileReplacementUseCase(
-		&infrastructure.MockFileIssueRepository{GetByFileIDFunc: func(context.Context, int64) (*domain.FileIssue, error) { return issue, nil }},
+		&infrastructure.MockFileIssueRepository{GetByIDFunc: func(context.Context, int64) (*domain.FileIssue, error) { return issue, nil }},
 		dataService, dataService,
 	)
-	if _, err := useCase.Execute(context.Background(), RevertFileReplacementCommand{Principal: principal, FileID: original.ID}); err == nil {
+	if _, err := useCase.Execute(context.Background(), RevertFileReplacementCommand{Principal: principal, FileIssueID: issue.ID()}); err == nil {
 		t.Fatal("expected cross-tenant revert to be rejected")
 	}
 	if dataService.revertedReplacement.ID != 0 || !issue.IsReviewed() {

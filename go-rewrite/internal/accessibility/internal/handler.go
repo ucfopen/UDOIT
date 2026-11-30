@@ -102,7 +102,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authenticator auth.Authent
 	rg.PATCH("/mark-file-reviewed/issues/:id", h.handleMarkFileIssueAsReviewed)
 	rg.POST("/file-issues/:id/upload", h.handleBeginFileReplacement)
 	rg.POST("/file-issues/:id/upload/complete", h.handleCompleteFileReplacement)
-	rg.POST("/files/:id/revert", h.handleRevertFileReplacement)
+	rg.POST("/file-issues/:id/revert", h.handleRevertFileReplacement)
 }
 
 func (h *Handler) handleGetHTMLIssueContent(c *gin.Context) {
@@ -359,13 +359,9 @@ func (h *Handler) handleRevertFileReplacement(c *gin.Context) {
 		c.Error(apperr.Unauthorized())
 		return
 	}
-	fileID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	fileIssueID, err := parseFileIssueID(c)
 	if err != nil {
-		c.Error(apperr.Validation("File ID must be a valid positive integer"))
-		return
-	}
-	if fileID <= 0 {
-		c.Error(apperr.Validation("File ID must be a valid positive integer"))
+		c.Error(err)
 		return
 	}
 	if h.revertFileReplacementUseCase == nil {
@@ -373,8 +369,8 @@ func (h *Handler) handleRevertFileReplacement(c *gin.Context) {
 		return
 	}
 	original, err := h.revertFileReplacementUseCase.Execute(c.Request.Context(), application.RevertFileReplacementCommand{
-		Principal: principal,
-		FileID:    fileID,
+		Principal:   principal,
+		FileIssueID: fileIssueID,
 	})
 	if err != nil {
 		c.Error(err)

@@ -194,8 +194,8 @@ func (u *CompleteFileReplacementUseCase) Execute(ctx context.Context, cmd Comple
 }
 
 type RevertFileReplacementCommand struct {
-	Principal auth.Principal
-	FileID    int64
+	Principal   auth.Principal
+	FileIssueID int64
 }
 
 type RevertFileReplacementUseCase struct {
@@ -217,7 +217,7 @@ func NewRevertFileReplacementUseCase(
 }
 
 func (u *RevertFileReplacementUseCase) Execute(ctx context.Context, cmd RevertFileReplacementCommand) (lms.File, error) {
-	issue, err := u.fileIssueReader.GetByFileID(ctx, cmd.FileID)
+	issue, err := u.fileIssueReader.GetByID(ctx, cmd.FileIssueID)
 	if err != nil {
 		return lms.File{}, err
 	}

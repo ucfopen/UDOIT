@@ -9,7 +9,7 @@ It is designed to run on the same origin as the Go API so browser cookies (`AUTH
 - Confirm that your LMS can launch into the rewrite using a real LTI flow.
 - Keep a usable UI available even when launch is only partially implemented.
 - Smoke test key authenticated APIs after launch.
-- Revert a file replacement by original LMS file ID at `/go/accessibility/files/:fileId/revert`.
+- Revert a file replacement by file issue ID at `/go/accessibility/file-issues/:id/revert`.
 - Load the authenticated dashboard bootstrap at `/go/api/dashboard/bootstrap`.
 - Load the latest completed course report at `/go/accessibility/courses/:courseId/reports/latest`.
 - Inspect backend responses quickly while iterating on rewrite behavior.

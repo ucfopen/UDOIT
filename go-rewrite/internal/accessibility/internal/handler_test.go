@@ -344,11 +344,11 @@ func TestRevertFileReplacementRouteReturnsUpdatedOriginalFile(t *testing.T) {
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: principal})
 
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/accessibility/files/34/revert", nil))
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/accessibility/file-issues/9/revert", nil))
 	if response.Code != http.StatusOK {
 		t.Fatalf("unexpected revert status %d: %s", response.Code, response.Body.String())
 	}
-	if gotCommand.Principal != principal || gotCommand.FileID != 34 {
+	if gotCommand.Principal != principal || gotCommand.FileIssueID != 9 {
 		t.Fatalf("unexpected revert command: %+v", gotCommand)
 	}
 	var body struct {
@@ -362,16 +362,16 @@ func TestRevertFileReplacementRouteReturnsUpdatedOriginalFile(t *testing.T) {
 	}
 }
 
-func TestRevertFileReplacementRouteValidatesFileID(t *testing.T) {
+func TestRevertFileReplacementRouteValidatesFileIssueID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	handler := NewHandler(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	handler.RegisterRoutes(router.Group("/accessibility"), principalAuthenticator{principal: auth.Principal{AgentID: 17, TenantID: 7}})
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/accessibility/files/nope/revert", nil))
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/accessibility/file-issues/nope/revert", nil))
 	if response.Code != http.StatusBadRequest {
-		t.Fatalf("invalid file ID status = %d, want 400: %s", response.Code, response.Body.String())
+		t.Fatalf("invalid file issue ID status = %d, want 400: %s", response.Code, response.Body.String())
 	}
 }
 
