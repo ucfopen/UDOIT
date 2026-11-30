@@ -87,5 +87,8 @@ func (m *Service) SynchronizeCourse(ctx context.Context, principal auth.Principa
 	if err != nil {
 		return CourseSynchronization{}, err
 	}
-	return CourseSynchronization{Course: course, ContentCount: len(externalContent.ContentItems), Contents: contents, Files: files}, nil
+	return CourseSynchronization{
+		Course: course, ContentCount: len(externalContent.ContentItems), Contents: contents, Files: files,
+		HierarchyNodes: externalContent.HierarchyNodes, ResourceMemberships: externalContent.ResourceMemberships,
+	}, nil
 }

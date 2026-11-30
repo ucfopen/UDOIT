@@ -33,8 +33,27 @@ type CourseInfo struct {
 }
 
 type ExternalCourseContent struct {
-	ContentItems []ExternalContentItem
-	Files        []ExternalFile
+	ContentItems        []ExternalContentItem
+	Files               []ExternalFile
+	HierarchyNodes      []HierarchyNode
+	ResourceMemberships []ResourceMembership
+}
+
+type HierarchyNode struct {
+	ExternalID       string
+	ParentExternalID string
+	Kind             string
+	Title            string
+	Position         int64
+	ExternalData     map[string]any
+}
+
+type ResourceMembership struct {
+	HierarchyExternalID string
+	ResourceKind        string
+	ResourceExternalID  string
+	Position            int64
+	ExternalData        map[string]any
 }
 
 type ExternalFile struct {
@@ -100,7 +119,25 @@ func (m *Service) GetCourseContent(ctx context.Context, req GetCourseContentRequ
 	for i, file := range snapshot.Files {
 		files[i] = ExternalFile{FileName: file.FileName, FileType: file.FileType, UpdatedAt: file.UpdatedAt, FileSize: file.FileSize, DownloadURL: file.DownloadURL, ExternalID: file.ExternalID, ExternalData: file.ExternalData}
 	}
-	return ExternalCourseContent{ContentItems: contentItems, Files: files}, nil
+	hierarchyNodes := make([]HierarchyNode, len(snapshot.HierarchyNodes))
+	for i, node := range snapshot.HierarchyNodes {
+		hierarchyNodes[i] = HierarchyNode{
+			ExternalID: node.ExternalID, ParentExternalID: node.ParentExternalID,
+			Kind: node.Kind, Title: node.Title, Position: node.Position, ExternalData: node.ExternalData,
+		}
+	}
+	resourceMemberships := make([]ResourceMembership, len(snapshot.ResourceMemberships))
+	for i, membership := range snapshot.ResourceMemberships {
+		resourceMemberships[i] = ResourceMembership{
+			HierarchyExternalID: membership.HierarchyExternalID,
+			ResourceKind:        membership.ResourceKind, ResourceExternalID: membership.ResourceExternalID,
+			Position: membership.Position, ExternalData: membership.ExternalData,
+		}
+	}
+	return ExternalCourseContent{
+		ContentItems: contentItems, Files: files,
+		HierarchyNodes: hierarchyNodes, ResourceMemberships: resourceMemberships,
+	}, nil
 }
 
 func (m *Service) UpdateContentHTML(ctx context.Context, principal auth.Principal, contentItemID int64, html string) error {

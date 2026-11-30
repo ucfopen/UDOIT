@@ -95,6 +95,11 @@ func (p *Canvas) GetContent(
 		return provider.ContentSnapshot{}, err
 	}
 
+	modules, err := p.getModules(ctx, userID, canvasCourse.courseID)
+	if err != nil {
+		return provider.ContentSnapshot{}, err
+	}
+
 	syllabus, err := p.getSyllabus(ctx, userID, canvasCourse.courseID)
 	if err != nil {
 		return provider.ContentSnapshot{}, err
@@ -232,8 +237,10 @@ func (p *Canvas) GetContent(
 	}
 
 	fileSyncItems := make([]provider.File, len(files))
+	fileExternalIDsByCanvasID := make(map[int64]string, len(files))
 	for i, file := range files {
 		fileIDStr := strconv.FormatInt(file.ID, 10)
+		fileExternalIDsByCanvasID[file.ID] = "file:" + fileIDStr
 		fileExternalData := map[string]any{
 			"file_id": file.ID,
 		}
@@ -297,10 +304,116 @@ func (p *Canvas) GetContent(
 		})
 	}
 
+	hierarchyNodes, resourceMemberships := buildCanvasHierarchy(modules, courseContents, fileSyncItems)
+
 	return provider.ContentSnapshot{
-		ContentItems: courseContents,
-		Files:        fileSyncItems,
+		ContentItems:        courseContents,
+		Files:               fileSyncItems,
+		HierarchyNodes:      hierarchyNodes,
+		ResourceMemberships: resourceMemberships,
 	}, nil
+}
+
+func buildCanvasHierarchy(
+	modules []CanvasModuleResponse,
+	contents []provider.Content,
+	files []provider.File,
+) ([]provider.HierarchyNode, []provider.ResourceMembership) {
+	contentExternalIDs := make(map[string]string, len(contents))
+	for _, content := range contents {
+		contentID, ok := stringifyCanvasID(content.ExternalData["content_id"])
+		contentType, typeOK := content.ExternalData["content_type"].(string)
+		if ok && typeOK {
+			contentExternalIDs[contentType+":"+contentID] = content.ExternalID
+		}
+	}
+	fileExternalIDs := make(map[int64]string, len(files))
+	for _, file := range files {
+		fileID, ok := file.ExternalData["file_id"]
+		if !ok {
+			continue
+		}
+		idString, ok := stringifyCanvasID(fileID)
+		if ok {
+			id, err := strconv.ParseInt(idString, 10, 64)
+			if err != nil {
+				continue
+			}
+			fileExternalIDs[id] = file.ExternalID
+		}
+	}
+
+	nodes := make([]provider.HierarchyNode, 0, len(modules))
+	placements := make([]provider.ResourceMembership, 0)
+	for _, module := range modules {
+		moduleExternalID := "module:" + strconv.FormatInt(module.ID, 10)
+		nodes = append(nodes, provider.HierarchyNode{
+			ExternalID:   moduleExternalID,
+			Kind:         "module",
+			Title:        module.Name,
+			Position:     module.Position,
+			ExternalData: map[string]any{"module_id": module.ID},
+		})
+		for _, item := range module.Items {
+			resourceKind, resourceExternalID := canvasModuleItemResource(item, contentExternalIDs, fileExternalIDs)
+			if resourceExternalID == "" {
+				continue
+			}
+			externalData := map[string]any{
+				"module_item_id": item.ID,
+				"module_id":      module.ID,
+				"type":           item.Type,
+				"content_id":     item.ContentID,
+				"title":          item.Title,
+				"indent":         item.Indent,
+			}
+			if item.CompletionRequirement != nil {
+				externalData["completion_requirement"] = map[string]any{
+					"type":      item.CompletionRequirement.Type,
+					"min_score": item.CompletionRequirement.MinScore,
+				}
+			}
+			placements = append(placements, provider.ResourceMembership{
+				HierarchyExternalID: moduleExternalID,
+				ResourceKind:        resourceKind,
+				ResourceExternalID:  resourceExternalID,
+				Position:            item.Position,
+				ExternalData:        externalData,
+			})
+		}
+	}
+	return nodes, placements
+}
+
+func canvasModuleItemResource(
+	item CanvasModuleItemResponse,
+	contentExternalIDs map[string]string,
+	fileExternalIDs map[int64]string,
+) (string, string) {
+	if item.ContentID == 0 {
+		return "", ""
+	}
+	if item.Type == "File" {
+		if externalID := fileExternalIDs[item.ContentID]; externalID != "" {
+			return "file", externalID
+		}
+		return "", ""
+	}
+	contentTypeByModuleType := map[string]string{
+		"Page":         string(canvasContentTypePage),
+		"Assignment":   string(canvasContentTypeAssignment),
+		"Discussion":   string(canvasContentTypeDiscussionTopic),
+		"Quiz":         string(canvasContentTypeQuiz),
+		"Announcement": string(canvasContentTypeAnnouncement),
+	}
+	contentType := contentTypeByModuleType[item.Type]
+	if contentType == "" {
+		return "", ""
+	}
+	if externalID := contentExternalIDs[contentType+":"+strconv.FormatInt(item.ContentID, 10)]; externalID != "" {
+		return "content", externalID
+	}
+	return "", ""
 }
 
 func canvasContentSnapshot(externalData map[string]any) map[string]any {
@@ -593,8 +706,10 @@ type QuizQuestionResponse struct {
 }
 
 type CanvasModuleResponse struct {
-	ID    int64                      `json:"id"`
-	Items []CanvasModuleItemResponse `json:"items"`
+	ID       int64                      `json:"id"`
+	Name     string                     `json:"name"`
+	Position int64                      `json:"position"`
+	Items    []CanvasModuleItemResponse `json:"items"`
 }
 
 type CanvasModuleItemResponse struct {
@@ -753,6 +868,25 @@ func (p *Canvas) getSyllabus(ctx context.Context, userID int64, canvasCourseID s
 func (p *Canvas) getFiles(ctx context.Context, userID int64, canvasCourseID string) ([]CanvasFileResponse, error) {
 	path := "/api/v1/courses/" + canvasCourseID + "/files?per_page=100"
 	return fetchPaginated[CanvasFileResponse](p, ctx, userID, path, nil)
+}
+
+func (p *Canvas) getModules(ctx context.Context, userID int64, canvasCourseID string) ([]CanvasModuleResponse, error) {
+	path := "/api/v1/courses/" + canvasCourseID + "/modules?include[]=items&per_page=100"
+	modules, err := fetchPaginated[CanvasModuleResponse](p, ctx, userID, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	for i := range modules {
+		if modules[i].Items != nil {
+			continue
+		}
+		itemsPath := "/api/v1/courses/" + canvasCourseID + "/modules/" + strconv.FormatInt(modules[i].ID, 10) + "/items?per_page=100"
+		modules[i].Items, err = fetchPaginatedJSON[CanvasModuleItemResponse](p, ctx, userID, itemsPath)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return modules, nil
 }
 
 func (p *Canvas) getFileHTML(ctx context.Context, userID int64, fileURL string) (string, error) {

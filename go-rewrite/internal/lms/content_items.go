@@ -7,10 +7,12 @@ import (
 )
 
 type CourseSynchronization struct {
-	Course       Course
-	ContentCount int
-	Contents     []ScannableContent
-	Files        []File
+	Course              Course
+	ContentCount        int
+	Contents            []ScannableContent
+	Files               []File
+	HierarchyNodes      []HierarchyNode
+	ResourceMemberships []ResourceMembership
 }
 
 type ScannableContent struct {
@@ -21,8 +23,8 @@ type ScannableContent struct {
 	HTML         string
 	// HTMLFetched indicates if HTML fetching was skipped due to content having
 	// not changed since associated input snapshot.
-	HTMLFetched  bool
-	Snapshot     map[string]any
+	HTMLFetched bool
+	Snapshot    map[string]any
 }
 
 // ContentItem is the persisted representation of a course content item.

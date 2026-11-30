@@ -55,6 +55,40 @@ func TestSynchronizeCourseDoesNotDeleteContentWhenLMSFetchFails(t *testing.T) {
 	}
 }
 
+func TestSynchronizeCoursePassesThroughHierarchyAndMemberships(t *testing.T) {
+	contents := []record.Content{{ID: 12, CourseID: 42, ExternalID: "page:welcome"}}
+	var deleted []int64
+	result := providerContentResult{
+		snapshot: provider.ContentSnapshot{
+			ContentItems: []provider.Content{{ExternalID: "page:welcome", HTML: "welcome"}},
+			HierarchyNodes: []provider.HierarchyNode{{
+				ExternalID: "module:9", Kind: "module", Title: "Week 1", Position: 2,
+			}},
+			ResourceMemberships: []provider.ResourceMembership{{
+				HierarchyExternalID: "module:9", ResourceKind: "content", ResourceExternalID: "page:welcome",
+				Position: 1, ExternalData: map[string]any{"module_item_id": int64(91)},
+			}},
+		},
+	}
+	store := synchronizationStore(contents, &contents, &deleted)
+	service := synchronizationService(t, store, result)
+
+	synchronized, err := service.SynchronizeCourse(context.Background(), testPrincipal(), 42, nil)
+	if err != nil {
+		t.Fatalf("SynchronizeCourse returned error: %v", err)
+	}
+	if len(synchronized.HierarchyNodes) != 1 || synchronized.HierarchyNodes[0].ExternalID != "module:9" {
+		t.Fatalf("hierarchy nodes = %+v, want module:9", synchronized.HierarchyNodes)
+	}
+	if len(synchronized.ResourceMemberships) != 1 {
+		t.Fatalf("resource memberships = %+v, want one", synchronized.ResourceMemberships)
+	}
+	membership := synchronized.ResourceMemberships[0]
+	if membership.HierarchyExternalID != "module:9" || membership.ResourceExternalID != "page:welcome" || membership.ExternalData["module_item_id"] != int64(91) {
+		t.Fatalf("membership = %+v, want original hierarchy, resource, and provider data", membership)
+	}
+}
+
 type providerContentResult struct {
 	snapshot provider.ContentSnapshot
 	err      error
