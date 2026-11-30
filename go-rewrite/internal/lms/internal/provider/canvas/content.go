@@ -85,7 +85,7 @@ func (p *Canvas) GetContent(
 	if err != nil {
 		return provider.ContentSnapshot{}, err
 	}
-	quizzes, err := p.getQuizzes(ctx, userID, canvasCourse.courseID)
+	quizzes, err := p.getQuizzes(ctx, userID, canvasCourse.courseID, currentByExternalID)
 	if err != nil {
 		return provider.ContentSnapshot{}, err
 	}
@@ -182,6 +182,13 @@ func (p *Canvas) GetContent(
 	for _, quiz := range quizzes {
 		quizIDStr := strconv.FormatInt(quiz.ID, 10)
 		quizHTML := quiz.Description
+		quizSnapshot := map[string]any{
+			"version_number": quiz.VersionNumber,
+			"published":      quiz.Published,
+		}
+		if quiz.Published && quiz.QuestionsFetched {
+			quizSnapshot["question_snapshot_version"] = quiz.VersionNumber
+		}
 		courseContents = append(courseContents, provider.Content{
 			ExternalID: "quiz:" + quizIDStr,
 			ExternalData: map[string]any{
@@ -191,7 +198,7 @@ func (p *Canvas) GetContent(
 			},
 			HTML:        quizHTML,
 			HTMLFetched: true,
-			Snapshot:    canvasContentSnapshot(map[string]any{"updated_at": quiz.UpdatedAt}),
+			Snapshot:    quizSnapshot,
 		})
 
 		for _, question := range quiz.Questions {
@@ -199,18 +206,27 @@ func (p *Canvas) GetContent(
 			questionIDStr := strconv.FormatInt(question.ID, 10)
 			quizIDStr := strconv.FormatInt(quiz.ID, 10)
 			questionHTML := question.QuestionText
+			questionHTMLFetched := quiz.QuestionsFetched
 			questionExternalID := "quiz_question:" + quizIDStr + ":" + questionIDStr
+			questionUpdatedAt := question.UpdatedAt
+			if !quiz.QuestionsFetched {
+				questionHTML = ""
+				questionUpdatedAt = ""
+			}
 			courseContents = append(courseContents, provider.Content{
 				ExternalID: questionExternalID,
 				ExternalData: map[string]any{
 					"content_id":   question.ID,
-					"updated_at":   question.UpdatedAt,
+					"updated_at":   questionUpdatedAt,
 					"content_type": string(canvasContentTypeQuizQuestion),
 					"quiz_id":      quiz.ID,
 				},
 				HTML:        questionHTML,
-				HTMLFetched: true,
-				Snapshot:    canvasContentSnapshot(map[string]any{"updated_at": question.UpdatedAt}),
+				HTMLFetched: questionHTMLFetched,
+				Snapshot: map[string]any{
+					"quiz_version_number": quiz.VersionNumber,
+					"published":           quiz.Published,
+				},
 			})
 		}
 	}
@@ -560,10 +576,13 @@ type CanvasFileResponse struct {
 }
 
 type QuizResponse struct {
-	ID          int64  `json:"id"`
-	Description string `json:"description"`
-	UpdatedAt   string `json:"updated_at"`
-	Questions   []QuizQuestionResponse
+	ID               int64  `json:"id"`
+	Description      string `json:"description"`
+	UpdatedAt        string `json:"updated_at"`
+	Published        bool   `json:"published"`
+	VersionNumber    int64  `json:"version_number"`
+	Questions        []QuizQuestionResponse
+	QuestionsFetched bool
 }
 
 type QuizQuestionResponse struct {
@@ -634,7 +653,7 @@ func (p *Canvas) getAnnouncements(ctx context.Context, userID int64, canvasCours
 	})
 }
 
-func (p *Canvas) getQuizzes(ctx context.Context, userID int64, canvasCourseID string) ([]QuizResponse, error) {
+func (p *Canvas) getQuizzes(ctx context.Context, userID int64, canvasCourseID string, currentByExternalID map[string]provider.ContentItem) ([]QuizResponse, error) {
 	path := "/api/v1/courses/" + canvasCourseID + "/quizzes?per_page=100"
 
 	quizzes, err := fetchPaginated[QuizResponse](p, ctx, userID, path, func(quiz QuizResponse) (QuizResponse, bool) {
@@ -646,14 +665,60 @@ func (p *Canvas) getQuizzes(ctx context.Context, userID int64, canvasCourseID st
 	}
 
 	for i, quiz := range quizzes {
+		if quiz.Published && hasQuizQuestionSnapshot(currentByExternalID, quiz.ID, quiz.VersionNumber) {
+			quizIDString := strconv.FormatInt(quiz.ID, 10)
+			for externalID, item := range currentByExternalID {
+				if !strings.HasPrefix(externalID, "quiz_question:"+quizIDString+":") {
+					continue
+				}
+				questionID, ok := stringifyCanvasID(item.ExternalData["content_id"])
+				if !ok {
+					continue
+				}
+				question, err := strconv.ParseInt(questionID, 10, 64)
+				if err != nil {
+					continue
+				}
+				quizzes[i].Questions = append(quizzes[i].Questions, QuizQuestionResponse{ID: question, QuizID: quiz.ID})
+			}
+			quizzes[i].QuestionsFetched = false
+			continue
+		}
 		questions, err := p.getQuizQuestions(ctx, userID, canvasCourseID, quiz.ID)
 		if err != nil {
 			return nil, err
 		}
 		quizzes[i].Questions = questions
+		quizzes[i].QuestionsFetched = true
 	}
 
 	return quizzes, nil
+}
+
+func hasQuizQuestionSnapshot(currentByExternalID map[string]provider.ContentItem, quizID, versionNumber int64) bool {
+	quizIDString := strconv.FormatInt(quizID, 10)
+	versionString := strconv.FormatInt(versionNumber, 10)
+	quiz, exists := currentByExternalID["quiz:"+quizIDString]
+	if !exists || canvasVersionString(quiz.Snapshot["question_snapshot_version"]) != versionString {
+		return false
+	}
+	published, ok := quiz.Snapshot["published"].(bool)
+	return ok && published
+}
+
+func canvasVersionString(value any) string {
+	switch version := value.(type) {
+	case string:
+		return version
+	case int:
+		return strconv.Itoa(version)
+	case int64:
+		return strconv.FormatInt(version, 10)
+	case float64:
+		return strconv.FormatInt(int64(version), 10)
+	default:
+		return ""
+	}
 }
 
 func (p *Canvas) getQuizQuestions(ctx context.Context, userID int64, canvasCourseID string, quizID int64) ([]QuizQuestionResponse, error) {
