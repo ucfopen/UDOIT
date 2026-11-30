@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"rewritetest/internal/accessibility/internal/application"
 	"rewritetest/internal/accessibility/internal/domain"
 )
 
@@ -16,13 +17,13 @@ func TestScanCoordinatorSharesInFlightResult(t *testing.T) {
 	release := make(chan struct{})
 	var executions atomic.Int32
 	issue := domain.RehydrateHTMLIssue(1, 2, "rule", "/html/body", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, nil, time.Now(), time.Now())
-	run := func(context.Context, func(string)) ([]*domain.HTMLIssue, error) {
+	run := func(context.Context, func(string)) (application.ScanCourseResult, error) {
 		executions.Add(1)
 		close(started)
 		<-release
-		return []*domain.HTMLIssue{issue}, nil
+		return application.ScanCourseResult{Issues: []*domain.HTMLIssue{issue}}, nil
 	}
-	results := make(chan []*domain.HTMLIssue, 2)
+	results := make(chan application.ScanCourseResult, 2)
 	errs := make(chan error, 2)
 	for i := 0; i < 2; i++ {
 		i := i
@@ -43,7 +44,7 @@ func TestScanCoordinatorSharesInFlightResult(t *testing.T) {
 			t.Fatalf("Do returned error: %v", err)
 		}
 		result := <-results
-		if len(result) != 1 || result[0] != issue {
+		if len(result.Issues) != 1 || result.Issues[0] != issue {
 			t.Fatalf("callers did not receive the same result: %+v", result)
 		}
 	}
@@ -56,11 +57,11 @@ func TestScanCoordinatorRunsDifferentCoursesIndependently(t *testing.T) {
 	coordinator := newScanCoordinator()
 	started := make(chan int64, 2)
 	release := make(chan struct{})
-	run := func(courseID int64) func(context.Context, func(string)) ([]*domain.HTMLIssue, error) {
-		return func(context.Context, func(string)) ([]*domain.HTMLIssue, error) {
+	run := func(courseID int64) func(context.Context, func(string)) (application.ScanCourseResult, error) {
+		return func(context.Context, func(string)) (application.ScanCourseResult, error) {
 			started <- courseID
 			<-release
-			return []*domain.HTMLIssue{}, nil
+			return application.ScanCourseResult{}, nil
 		}
 	}
 	for _, courseID := range []int64{42, 43} {
@@ -88,11 +89,11 @@ func TestScanCoordinatorSharesFailure(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	var executions atomic.Int32
-	run := func(context.Context, func(string)) ([]*domain.HTMLIssue, error) {
+	run := func(context.Context, func(string)) (application.ScanCourseResult, error) {
 		executions.Add(1)
 		close(started)
 		<-release
-		return nil, wantErr
+		return application.ScanCourseResult{}, wantErr
 	}
 	errs := make(chan error, 2)
 	for i := 0; i < 2; i++ {
@@ -124,11 +125,11 @@ func TestScanCoordinatorPublishesProgressOnlyToParticipatingUsers(t *testing.T) 
 	release := make(chan struct{})
 	firstEvents := make(chan string, 8)
 	secondEvents := make(chan string, 8)
-	run := func(_ context.Context, progress func(string)) ([]*domain.HTMLIssue, error) {
+	run := func(_ context.Context, progress func(string)) (application.ScanCourseResult, error) {
 		close(started)
 		progress("scanning")
 		<-release
-		return []*domain.HTMLIssue{}, nil
+		return application.ScanCourseResult{}, nil
 	}
 	results := make(chan error, 2)
 	go func() {
@@ -175,10 +176,10 @@ func TestScanCoordinatorKeepsRunningWhenOneWaiterDisconnects(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	issue := domain.RehydrateHTMLIssue(1, 2, "rule", "/html/body", domain.IssueStatusActive, domain.IssueSeverityError, 0, time.Time{}, nil, time.Now(), time.Now())
-	run := func(context.Context, func(string)) ([]*domain.HTMLIssue, error) {
+	run := func(context.Context, func(string)) (application.ScanCourseResult, error) {
 		close(started)
 		<-release
-		return []*domain.HTMLIssue{issue}, nil
+		return application.ScanCourseResult{Issues: []*domain.HTMLIssue{issue}}, nil
 	}
 	firstCtx, cancelFirst := context.WithCancel(context.Background())
 	firstResult := make(chan error, 1)
@@ -191,7 +192,7 @@ func TestScanCoordinatorKeepsRunningWhenOneWaiterDisconnects(t *testing.T) {
 	secondResult := make(chan error, 1)
 	go func() {
 		got, err := coordinator.Do(context.Background(), 7, 18, 42, run, nil)
-		if err == nil && (len(got) != 1 || got[0] != issue) {
+		if err == nil && (len(got.Issues) != 1 || got.Issues[0] != issue) {
 			err = errors.New("second waiter received a different result")
 		}
 		secondResult <- err

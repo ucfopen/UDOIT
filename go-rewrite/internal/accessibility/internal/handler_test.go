@@ -42,9 +42,9 @@ func (f htmlRetrieverFunc) GetContentHTML(ctx context.Context, principal auth.Pr
 	return f(ctx, principal, contentItemID)
 }
 
-type scanCourseUseCaseFunc func(context.Context, auth.Principal, int64) ([]*domain.HTMLIssue, error)
+type scanCourseUseCaseFunc func(context.Context, auth.Principal, int64) (application.ScanCourseResult, error)
 
-func (f scanCourseUseCaseFunc) Execute(ctx context.Context, principal auth.Principal, courseID int64) ([]*domain.HTMLIssue, error) {
+func (f scanCourseUseCaseFunc) Execute(ctx context.Context, principal auth.Principal, courseID int64) (application.ScanCourseResult, error) {
 	return f(ctx, principal, courseID)
 }
 
@@ -85,9 +85,9 @@ type testReportResponse struct {
 	ScanRules    map[string]int `json:"scanRules"`
 }
 
-type scanCourseProgressUseCaseFunc func(context.Context, auth.Principal, int64, func(string)) ([]*domain.HTMLIssue, error)
+type scanCourseProgressUseCaseFunc func(context.Context, auth.Principal, int64, func(string)) (application.ScanCourseResult, error)
 
-func (f scanCourseProgressUseCaseFunc) ExecuteWithProgress(ctx context.Context, principal auth.Principal, courseID int64, progress func(string)) ([]*domain.HTMLIssue, error) {
+func (f scanCourseProgressUseCaseFunc) ExecuteWithProgress(ctx context.Context, principal auth.Principal, courseID int64, progress func(string)) (application.ScanCourseResult, error) {
 	return f(ctx, principal, courseID, progress)
 }
 
@@ -206,11 +206,15 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 		domain.RehydrateHTMLIssue(4, 11, "new_rule", "/html/body/img", domain.IssueStatusFixed, domain.IssueSeverityError, 17, fixedAt, map[string]any{"message": "new"}, fixedAt, fixedAt),
 	}
 	principal := auth.Principal{AgentID: 17, TenantID: 7}
-	scanUseCase := scanCourseUseCaseFunc(func(_ context.Context, gotPrincipal auth.Principal, courseID int64) ([]*domain.HTMLIssue, error) {
+	replacementID := int64(55)
+	scanUseCase := scanCourseUseCaseFunc(func(_ context.Context, gotPrincipal auth.Principal, courseID int64) (application.ScanCourseResult, error) {
 		if gotPrincipal != principal || courseID != 42 {
 			t.Fatalf("unexpected scan request: principal=%+v courseID=%d", gotPrincipal, courseID)
 		}
-		return issues, nil
+		return application.ScanCourseResult{Issues: issues, Files: []application.ScanFileResult{{
+			ID: 34, FileName: "original.pdf", Reviewed: true, ReplacementFileID: &replacementID,
+			References: []application.ScanFileReferenceResult{{ContentItemID: 11, XPath: "/html/body/a[1]"}, {ContentItemID: 11, XPath: "/html/body/a[2]"}},
+		}}}, nil
 	})
 	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, nil, testCourseContentAuthorizer(), nil)
 	router := gin.New()
@@ -225,6 +229,12 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 	}
 	var body struct {
 		Issues []map[string]any `json:"issues"`
+		Files  []struct {
+			ID                int64                                 `json:"id"`
+			Reviewed          bool                                  `json:"reviewed"`
+			ReplacementFileID int64                                 `json:"replacementFileId"`
+			References        []application.ScanFileReferenceResult `json:"references"`
+		} `json:"files"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode response: %v", err)
@@ -237,6 +247,9 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 	}
 	if body.Issues[1]["id"] != float64(4) || body.Issues[1]["fixedBy"] != float64(principal.AgentID) || body.Issues[1]["fixedAt"] != fixedAt.Format(time.RFC3339) {
 		t.Errorf("unexpected fixed issue response: %+v", body.Issues[1])
+	}
+	if len(body.Files) != 1 || body.Files[0].ID != 34 || !body.Files[0].Reviewed || body.Files[0].ReplacementFileID != 55 || len(body.Files[0].References) != 2 {
+		t.Fatalf("file scan result omitted status or multiple references: %+v", body.Files)
 	}
 }
 
@@ -251,9 +264,9 @@ func TestScanCourseRouteChecksLMSReadPermissionBeforeJoiningScan(t *testing.T) {
 		}
 		return canRead, nil
 	})
-	scanUseCase := scanCourseUseCaseFunc(func(context.Context, auth.Principal, int64) ([]*domain.HTMLIssue, error) {
+	scanUseCase := scanCourseUseCaseFunc(func(context.Context, auth.Principal, int64) (application.ScanCourseResult, error) {
 		scanRuns++
-		return nil, nil
+		return application.ScanCourseResult{}, nil
 	})
 	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, nil, authorizer, nil)
 	router := gin.New()

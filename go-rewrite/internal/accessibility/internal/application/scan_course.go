@@ -26,6 +26,32 @@ type ScanReportCreator interface {
 	Execute(context.Context, CreateReportCommand) error
 }
 
+type ScanCourseResult struct {
+	Issues []*domain.HTMLIssue
+	Files  []ScanFileResult
+}
+
+type ScanFileResult struct {
+	ID                int64                     `json:"id"`
+	CourseID          int64                     `json:"courseId"`
+	IsReplacement     bool                      `json:"isReplacement"`
+	Reviewed          bool                      `json:"reviewed"`
+	ReplacementFileID *int64                    `json:"replacementFileId,omitempty"`
+	FileName          string                    `json:"fileName"`
+	FileType          string                    `json:"fileType"`
+	UpdatedAt         time.Time                 `json:"updatedAt"`
+	FileSize          int64                     `json:"fileSize"`
+	DownloadURL       string                    `json:"downloadUrl"`
+	ExternalID        string                    `json:"externalId"`
+	ExternalData      map[string]any            `json:"externalData"`
+	References        []ScanFileReferenceResult `json:"references"`
+}
+
+type ScanFileReferenceResult struct {
+	ContentItemID int64  `json:"contentItemId"`
+	XPath         string `json:"xpath"`
+}
+
 type ScanCourseUseCase struct {
 	htmlIssueRepository     domain.HTMLIssueRepository
 	fileIssueRepository     domain.FileIssueRepository
@@ -62,17 +88,17 @@ func NewScanCourseUseCase(
 	}
 }
 
-func (u *ScanCourseUseCase) Execute(ctx context.Context, principal auth.Principal, courseID int64) ([]*domain.HTMLIssue, error) {
+func (u *ScanCourseUseCase) Execute(ctx context.Context, principal auth.Principal, courseID int64) (ScanCourseResult, error) {
 	return u.ExecuteWithProgress(ctx, principal, courseID, nil)
 }
 
-func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal auth.Principal, courseID int64, progress func(string)) ([]*domain.HTMLIssue, error) {
+func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal auth.Principal, courseID int64, progress func(string)) (ScanCourseResult, error) {
 	if progress != nil {
 		progress("synchronizing")
 	}
 	currentSnapshots, err := u.contentSnapshots.GetByCourseID(ctx, courseID)
 	if err != nil {
-		return nil, err
+		return ScanCourseResult{}, err
 	}
 	providerSnapshots := make(map[int64]map[string]any, len(currentSnapshots))
 	for id, snapshot := range currentSnapshots {
@@ -81,15 +107,15 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 	scan := domain.NewCourseScan(courseID, principal.AgentID, time.Now())
 	scan, err = u.scanRepository.Start(ctx, scan)
 	if err != nil {
-		return nil, err
+		return ScanCourseResult{}, err
 	}
 	if scan == nil {
-		return nil, apperr.Internal("Course scan repository returned no persisted scan")
+		return ScanCourseResult{}, apperr.Internal("Course scan repository returned no persisted scan")
 	}
 
 	scanData, err := u.lmsDataService.SynchronizeCourse(ctx, principal, courseID, providerSnapshots)
 	if err != nil {
-		return nil, err
+		return ScanCourseResult{}, err
 	}
 
 	fileIDs := make([]int64, len(scanData.Files))
@@ -97,7 +123,7 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 		fileIDs[i] = file.ID
 	}
 	if err := u.fileIssueRepository.SyncForCourse(ctx, courseID, fileIDs); err != nil {
-		return nil, err
+		return ScanCourseResult{}, err
 	}
 
 	scanItems := make([]domain.ScanItem, 0, len(scanData.Contents))
@@ -108,7 +134,7 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 		previous, existed := currentSnapshots[content.ID]
 		if !content.HTMLFetched {
 			if !existed || previous.ContentHash == "" {
-				return nil, apperr.Internal("LMS skipped fetching content without an accessibility snapshot")
+				return ScanCourseResult{}, apperr.Internal("LMS skipped fetching content without an accessibility snapshot")
 			}
 			providerData := content.Snapshot
 			if providerData == nil {
@@ -148,7 +174,7 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 	if len(scanItems) > 0 {
 		scanResult, err = u.scanner.ScanContent(ctx, scanItems)
 		if err != nil {
-			return nil, err
+			return ScanCourseResult{}, err
 		}
 	}
 
@@ -156,7 +182,7 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 		progress("saving")
 	}
 	if err := u.htmlIssueRepository.DeleteActiveByContentItemIDs(ctx, contentItemIDs); err != nil {
-		return nil, err
+		return ScanCourseResult{}, err
 	}
 
 	references := make([]lms.FileReferenceInput, len(scanResult.References))
@@ -172,14 +198,14 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 	}
 	resolvedReferences, err := u.lmsFileReferences.ResolveFileReferences(ctx, principal, courseID, references)
 	if err != nil {
-		return nil, err
+		return ScanCourseResult{}, err
 	}
 	fileReferences := make([]*domain.FileReference, 0, len(resolvedReferences))
 	for _, reference := range resolvedReferences {
 		fileReferences = append(fileReferences, domain.NewFileReference(reference.ContentItemID, reference.FileID, reference.XPath))
 	}
 	if err := u.fileReferenceRepository.ReplaceForContentItems(ctx, contentItemIDs, fileReferences); err != nil {
-		return nil, err
+		return ScanCourseResult{}, err
 	}
 
 	newIssues := make([]*domain.HTMLIssue, 0, len(scanResult.Issues))
@@ -195,11 +221,11 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 	}
 
 	if _, err := u.htmlIssueRepository.CreateMany(ctx, newIssues); err != nil {
-		return nil, err
+		return ScanCourseResult{}, err
 	}
 	issues, err := u.htmlIssueRepository.GetByCourseID(ctx, courseID)
 	if err != nil {
-		return nil, err
+		return ScanCourseResult{}, err
 	}
 	scanRules := make(map[string]int)
 	for _, issue := range issues {
@@ -215,7 +241,7 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 		UserID: principal.AgentID, CourseID: courseID, CourseScanID: scan.ID(),
 		ItemsScanned: len(scanItems), ScanRules: scanRules, ScannerVersion: scannerVersion,
 	}); err != nil {
-		return nil, err
+		return ScanCourseResult{}, err
 	}
 	scannedAt := time.Now()
 	for i := range pendingSnapshots {
@@ -225,13 +251,43 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 	}
 	scan.Complete(scannedAt)
 	if err := u.scanRepository.Complete(ctx, scan); err != nil {
-		return nil, err
+		return ScanCourseResult{}, err
 	}
 	if err := u.contentSnapshots.SaveMany(ctx, pendingSnapshots); err != nil {
-		return nil, err
+		return ScanCourseResult{}, err
 	}
 	if issues == nil {
 		issues = []*domain.HTMLIssue{}
 	}
-	return issues, nil
+	result := ScanCourseResult{Issues: issues, Files: make([]ScanFileResult, 0, len(scanData.Files))}
+	for _, file := range scanData.Files {
+		fileIssue, err := u.fileIssueRepository.GetByFileID(ctx, file.ID)
+		if err != nil {
+			return ScanCourseResult{}, err
+		}
+		references, err := u.fileReferenceRepository.GetByFileID(ctx, file.ID)
+		if err != nil {
+			return ScanCourseResult{}, err
+		}
+		fileResult := ScanFileResult{
+			ID: file.ID, CourseID: file.CourseID, IsReplacement: file.IsReplacement,
+			FileName: file.FileName, FileType: file.FileType, UpdatedAt: file.UpdatedAt,
+			FileSize: file.FileSize, DownloadURL: file.DownloadURL, ExternalID: file.ExternalID,
+			ExternalData: file.ExternalData, References: make([]ScanFileReferenceResult, 0, len(references)),
+		}
+		if fileIssue != nil {
+			fileResult.Reviewed = fileIssue.IsReviewed()
+			if replacementID, exists := fileIssue.ReplacementFileID(); exists {
+				fileResult.ReplacementFileID = &replacementID
+			}
+		}
+		for _, reference := range references {
+			fileResult.References = append(fileResult.References, ScanFileReferenceResult{
+				ContentItemID: reference.ContentItemID,
+				XPath:         reference.XPath,
+			})
+		}
+		result.Files = append(result.Files, fileResult)
+	}
+	return result, nil
 }

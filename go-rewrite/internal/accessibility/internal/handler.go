@@ -21,7 +21,7 @@ import (
 
 type Handler struct {
 	scanCourseUseCase interface {
-		Execute(context.Context, sharedAuth.Principal, int64) ([]*domain.HTMLIssue, error)
+		Execute(context.Context, sharedAuth.Principal, int64) (application.ScanCourseResult, error)
 	}
 	getReportHistoryUseCase interface {
 		Execute(context.Context, application.GetReportHistoryQuery) ([]*domain.Report, error)
@@ -36,7 +36,7 @@ type Handler struct {
 	}
 	scanCoordinator           *scanCoordinator
 	scanCourseProgressUseCase interface {
-		ExecuteWithProgress(context.Context, sharedAuth.Principal, int64, func(string)) ([]*domain.HTMLIssue, error)
+		ExecuteWithProgress(context.Context, sharedAuth.Principal, int64, func(string)) (application.ScanCourseResult, error)
 	}
 	scanContentItemUseCase interface {
 		Execute(context.Context, application.ScanContentItemCommand) ([]*domain.HTMLIssue, error)
@@ -49,7 +49,7 @@ type Handler struct {
 
 func NewHandler(
 	scanCourseUseCase interface {
-		Execute(context.Context, sharedAuth.Principal, int64) ([]*domain.HTMLIssue, error)
+		Execute(context.Context, sharedAuth.Principal, int64) (application.ScanCourseResult, error)
 	},
 	getReportHistoryUseCase interface {
 		Execute(context.Context, application.GetReportHistoryQuery) ([]*domain.Report, error)
@@ -85,7 +85,7 @@ func NewHandler(
 		scanContentItemUseCase:         scanContentItemUseCase,
 	}
 	if progressUseCase, ok := scanCourseUseCase.(interface {
-		ExecuteWithProgress(context.Context, sharedAuth.Principal, int64, func(string)) ([]*domain.HTMLIssue, error)
+		ExecuteWithProgress(context.Context, sharedAuth.Principal, int64, func(string)) (application.ScanCourseResult, error)
 	}); ok {
 		handler.scanCourseProgressUseCase = progressUseCase
 	}
@@ -470,8 +470,8 @@ func (h *Handler) handleScanCourse(c *gin.Context) {
 		return
 	}
 
-	issues, err := h.scanCoordinator.Do(c.Request.Context(), principal.TenantID, principal.AgentID, courseID, func(scanCtx context.Context, progress func(string)) ([]*domain.HTMLIssue, error) {
-		var result []*domain.HTMLIssue
+	scanResult, err := h.scanCoordinator.Do(c.Request.Context(), principal.TenantID, principal.AgentID, courseID, func(scanCtx context.Context, progress func(string)) (application.ScanCourseResult, error) {
+		var result application.ScanCourseResult
 		var scanErr error
 		if h.scanCourseProgressUseCase != nil {
 			result, scanErr = h.scanCourseProgressUseCase.ExecuteWithProgress(scanCtx, principal, courseID, progress)
@@ -479,7 +479,7 @@ func (h *Handler) handleScanCourse(c *gin.Context) {
 			result, scanErr = h.scanCourseUseCase.Execute(scanCtx, principal, courseID)
 		}
 		if scanErr != nil {
-			return nil, scanErr
+			return application.ScanCourseResult{}, scanErr
 		}
 		return result, nil
 	}, func(stage string) {
@@ -493,7 +493,7 @@ func (h *Handler) handleScanCourse(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, map[string]any{"issues": serializeHTMLIssues(issues)})
+	c.JSON(http.StatusOK, map[string]any{"issues": serializeHTMLIssues(scanResult.Issues), "files": scanResult.Files})
 }
 
 func (h *Handler) handleScanContentItem(c *gin.Context) {

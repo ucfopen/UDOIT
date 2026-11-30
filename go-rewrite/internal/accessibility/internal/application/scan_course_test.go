@@ -31,8 +31,14 @@ func (r *scanCourseFileReferenceRepository) ReplaceForContentItems(_ context.Con
 	return nil
 }
 
-func (*scanCourseFileReferenceRepository) GetByFileID(context.Context, int64) ([]*domain.FileReference, error) {
-	return nil, nil
+func (r *scanCourseFileReferenceRepository) GetByFileID(_ context.Context, fileID int64) ([]*domain.FileReference, error) {
+	var result []*domain.FileReference
+	for _, reference := range r.saved {
+		if reference.FileID == fileID {
+			result = append(result, reference)
+		}
+	}
+	return result, nil
 }
 
 func (*scanCourseFileReferenceRepository) GetByContentItemID(context.Context, int64) ([]*domain.FileReference, error) {
@@ -45,7 +51,9 @@ func (f scanCourseScannerFunc) ScanContent(ctx context.Context, items []domain.S
 	return f(ctx, items)
 }
 
-type scanCourseFileIssueRepository struct{}
+type scanCourseFileIssueRepository struct {
+	byFileID map[int64]*domain.FileIssue
+}
 
 func (scanCourseFileIssueRepository) SyncForCourse(context.Context, int64, []int64) error { return nil }
 
@@ -55,8 +63,8 @@ func (scanCourseFileIssueRepository) GetByID(context.Context, int64) (*domain.Fi
 	return nil, nil
 }
 
-func (scanCourseFileIssueRepository) GetByFileID(context.Context, int64) (*domain.FileIssue, error) {
-	return nil, nil
+func (r scanCourseFileIssueRepository) GetByFileID(_ context.Context, fileID int64) (*domain.FileIssue, error) {
+	return r.byFileID[fileID], nil
 }
 
 func (scanCourseFileIssueRepository) GetByCourseID(context.Context, int64) ([]*domain.FileIssue, error) {
@@ -197,7 +205,7 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 	)
 
 	var stages []string
-	issues, err := useCase.ExecuteWithProgress(context.Background(), auth.Principal{AgentID: 17}, 42, func(stage string) {
+	result, err := useCase.ExecuteWithProgress(context.Background(), auth.Principal{AgentID: 17}, 42, func(stage string) {
 		stages = append(stages, stage)
 	})
 	if err != nil {
@@ -206,8 +214,8 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 	if len(deletedContentIDs) != 1 || deletedContentIDs[0] != 11 {
 		t.Fatalf("active issues deleted for content item IDs %v, want [11]", deletedContentIDs)
 	}
-	if len(issues) != 3 || issues[0] != oldIssue || issues[1] != newIssue || issues[2] != fixedIssue {
-		t.Fatalf("expected active, newly scanned, and fixed issues in scan state, got %+v", issues)
+	if len(result.Issues) != 3 || result.Issues[0] != oldIssue || result.Issues[1] != newIssue || result.Issues[2] != fixedIssue {
+		t.Fatalf("expected active, newly scanned, and fixed issues in scan state, got %+v", result.Issues)
 	}
 	wantStages := []string{"synchronizing", "scanning", "saving"}
 	if len(stages) != len(wantStages) {
@@ -217,6 +225,65 @@ func TestScanCourseReturnsAllPersistedIssues(t *testing.T) {
 		if stages[i] != want {
 			t.Fatalf("unexpected progress stages: %v", stages)
 		}
+	}
+}
+
+func int64Pointer(value int64) *int64 { return &value }
+
+func TestScanCourseReturnsAllFilesAndTheirReferencesRegardlessOfReviewState(t *testing.T) {
+	now := time.Now()
+	replacementID := int64(55)
+	issueRepository := &infrastructure.MockHTMLIssueRepository{
+		DeleteActiveByIDsFunc: func(context.Context, []int64) error { return nil },
+		CreateManyFunc:        func(context.Context, []*domain.HTMLIssue) ([]*domain.HTMLIssue, error) { return nil, nil },
+		GetByCourseFunc:       func(context.Context, int64) ([]*domain.HTMLIssue, error) { return []*domain.HTMLIssue{}, nil },
+	}
+	references := &scanCourseFileReferenceRepository{}
+	reviewerID := int64Pointer(17)
+	reviewedIssue, err := domain.RehydrateFileIssue(1, 34, reviewerID, &now, &replacementID, now, now)
+	if err != nil {
+		t.Fatalf("RehydrateFileIssue returned error: %v", err)
+	}
+	useCase := NewScanCourseUseCase(
+		issueRepository,
+		scanCourseFileIssueRepository{byFileID: map[int64]*domain.FileIssue{34: reviewedIssue}},
+		scanCourseDataServiceFunc(func(context.Context, auth.Principal, int64, map[int64]map[string]any) (lms.CourseSynchronization, error) {
+			return lms.CourseSynchronization{Files: []lms.File{
+				{ID: 34, CourseID: 42, FileName: "original.pdf"},
+				{ID: 55, CourseID: 42, IsReplacement: true, FileName: "replacement.pdf"},
+				{ID: 77, CourseID: 42, FileName: "unused.pdf"},
+			}}, nil
+		}),
+		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, int64, []lms.FileReferenceInput) ([]lms.ResolvedFileReference, error) {
+			return []lms.ResolvedFileReference{
+				{ContentItemID: 11, FileID: 34, XPath: "/html/body/a[1]"},
+				{ContentItemID: 11, FileID: 34, XPath: "/html/body/a[2]"},
+			}, nil
+		}),
+		references,
+		scanCourseScannerFunc(func(context.Context, []domain.ScanItem) (domain.ScanContentResult, error) {
+			return domain.ScanContentResult{}, nil
+		}),
+		scanCourseRepository{},
+		scanCourseReportCreatorFunc(func(context.Context, CreateReportCommand) error { return nil }),
+		&scanCourseSnapshots{},
+	)
+
+	result, err := useCase.Execute(context.Background(), auth.Principal{AgentID: 17}, 42)
+	if err != nil {
+		t.Fatalf("Execute returned error: %v", err)
+	}
+	if len(result.Files) != 3 {
+		t.Fatalf("got %d files, want all 3 LMS files: %+v", len(result.Files), result.Files)
+	}
+	if result.Files[0].ID != 34 || !result.Files[0].Reviewed || result.Files[0].ReplacementFileID == nil || *result.Files[0].ReplacementFileID != replacementID || len(result.Files[0].References) != 2 {
+		t.Fatalf("reviewed/replaced original file missing status or references: %+v", result.Files[0])
+	}
+	if result.Files[1].ID != 55 || !result.Files[1].IsReplacement || len(result.Files[1].References) != 0 {
+		t.Fatalf("replacement file should be present with an empty reference list: %+v", result.Files[1])
+	}
+	if result.Files[2].ID != 77 || result.Files[2].Reviewed || len(result.Files[2].References) != 0 {
+		t.Fatalf("unreviewed unreferenced file should be present: %+v", result.Files[2])
 	}
 }
 

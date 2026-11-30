@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	"rewritetest/internal/accessibility/internal/domain"
+	"rewritetest/internal/accessibility/internal/application"
 )
 
 type scanKey struct {
@@ -17,7 +17,7 @@ type scanCall struct {
 	done        chan struct{}
 	waiters     int
 	stage       string
-	issues      []*domain.HTMLIssue
+	result      application.ScanCourseResult
 	err         error
 	subscribers map[int64]func(string)
 }
@@ -34,9 +34,9 @@ func newScanCoordinator() *scanCoordinator {
 func (c *scanCoordinator) Do(
 	ctx context.Context,
 	tenantID, userID, courseID int64,
-	run func(context.Context, func(string)) ([]*domain.HTMLIssue, error),
+	run func(context.Context, func(string)) (application.ScanCourseResult, error),
 	publish func(string),
-) ([]*domain.HTMLIssue, error) {
+) (application.ScanCourseResult, error) {
 	key := scanKey{tenantID: tenantID, courseID: courseID}
 	c.mu.Lock()
 	call, exists := c.calls[key]
@@ -66,10 +66,10 @@ func (c *scanCoordinator) Do(
 	select {
 	case <-call.done:
 		c.removeWaiter(call)
-		return call.issues, call.err
+		return call.result, call.err
 	case <-ctx.Done():
 		c.removeWaiter(call)
-		return nil, ctx.Err()
+		return application.ScanCourseResult{}, ctx.Err()
 	}
 }
 
@@ -79,16 +79,16 @@ func (c *scanCoordinator) removeWaiter(call *scanCall) {
 	c.mu.Unlock()
 }
 
-func (c *scanCoordinator) run(ctx context.Context, key scanKey, call *scanCall, run func(context.Context, func(string)) ([]*domain.HTMLIssue, error)) {
-	var issues []*domain.HTMLIssue
+func (c *scanCoordinator) run(ctx context.Context, key scanKey, call *scanCall, run func(context.Context, func(string)) (application.ScanCourseResult, error)) {
+	var result application.ScanCourseResult
 	var err error
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			err = fmt.Errorf("scan panicked: %v", recovered)
 		}
-		c.finish(key, call, issues, err)
+		c.finish(key, call, result, err)
 	}()
-	issues, err = run(ctx, func(stage string) {
+	result, err = run(ctx, func(stage string) {
 		c.mu.Lock()
 		call.stage = stage
 		c.mu.Unlock()
@@ -96,14 +96,14 @@ func (c *scanCoordinator) run(ctx context.Context, key scanKey, call *scanCall, 
 	})
 }
 
-func (c *scanCoordinator) finish(key scanKey, call *scanCall, issues []*domain.HTMLIssue, err error) {
+func (c *scanCoordinator) finish(key scanKey, call *scanCall, result application.ScanCourseResult, err error) {
 	finalStage := "complete"
 	if err != nil {
 		finalStage = "failed"
 	}
 
 	c.mu.Lock()
-	call.issues = issues
+	call.result = result
 	call.err = err
 	call.stage = finalStage
 	c.mu.Unlock()

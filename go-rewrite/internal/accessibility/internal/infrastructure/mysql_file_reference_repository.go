@@ -54,12 +54,14 @@ func (r *MySQLFileReferenceRepository) ReplaceForContentItems(ctx context.Contex
 
 func (r *MySQLFileReferenceRepository) GetByFileID(ctx context.Context, fileID int64) ([]*domain.FileReference, error) {
 	return r.get(ctx, `SELECT content_item_id, file_id, xpath
-		FROM accessibility_file_reference WHERE file_id = ?`, uint64(fileID))
+		FROM accessibility_file_reference WHERE file_id = ?
+		ORDER BY content_item_id, xpath`, uint64(fileID))
 }
 
 func (r *MySQLFileReferenceRepository) GetByContentItemID(ctx context.Context, contentItemID int64) ([]*domain.FileReference, error) {
 	return r.get(ctx, `SELECT content_item_id, file_id, xpath
-		FROM accessibility_file_reference WHERE content_item_id = ?`, uint64(contentItemID))
+		FROM accessibility_file_reference WHERE content_item_id = ?
+		ORDER BY file_id, xpath`, uint64(contentItemID))
 }
 
 func (r *MySQLFileReferenceRepository) get(ctx context.Context, query string, id uint64) ([]*domain.FileReference, error) {
