@@ -4,8 +4,10 @@ import (
 	"context"
 	"time"
 
+	"rewritetest/internal/lms/internal/provider"
 	"rewritetest/internal/lms/internal/record"
 	"rewritetest/internal/shared/apperr"
+	"rewritetest/internal/shared/auth"
 )
 
 // File is a persisted LMS file record.
@@ -71,6 +73,31 @@ func (m *Service) GetFile(ctx context.Context, fileID int64) (File, error) {
 		return File{}, apperr.New(apperr.CodeNotFound, "The requested file was not found.")
 	}
 	return fileFromRecord(file), nil
+}
+
+func (m *Service) RevertFileReplacement(ctx context.Context, principal auth.Principal, course Course, replacement, original File) error {
+	if course.TenantID != principal.TenantID || replacement.CourseID != course.ID || original.CourseID != course.ID {
+		return apperr.New(apperr.CodeNotFound, "File replacement not found")
+	}
+	if replacement.ID == original.ID || !replacement.IsReplacement || original.IsReplacement || replacement.ReplacesFileID == nil || *replacement.ReplacesFileID != original.ID {
+		return apperr.New(apperr.CodeNotFound, "File replacement not found")
+	}
+	providerAdapter, err := m.providerForTenant(ctx, principal.TenantID)
+	if err != nil {
+		return err
+	}
+	return providerAdapter.RevertFileReplacement(ctx, principal.AgentID,
+		provider.Course{ID: course.ID, ExternalID: course.ExternalID, ExternalData: course.ExternalData},
+		toProviderFile(replacement), toProviderFile(original),
+	)
+}
+
+func toProviderFile(file File) provider.File {
+	return provider.File{
+		FileName: file.FileName, FileType: file.FileType, UpdatedAt: file.UpdatedAt,
+		FileSize: file.FileSize, DownloadURL: file.DownloadURL, ExternalID: file.ExternalID,
+		ExternalData: file.ExternalData,
+	}
 }
 
 func (m *Service) CreateReplacementFile(ctx context.Context, courseID, originalFileID int64, uploaded UploadedFile) (File, error) {

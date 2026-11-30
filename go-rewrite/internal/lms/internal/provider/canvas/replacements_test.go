@@ -99,6 +99,49 @@ func TestReplaceCourseFileReferencesUpdatesCanvasRichText(t *testing.T) {
 	}
 }
 
+func TestRevertFileReplacementChangesReferencesBackToOriginal(t *testing.T) {
+	updatedPage := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v1/courses/42" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`{"id":42,"syllabus_body":""}`))
+		case r.URL.Path == "/api/v1/courses/42/pages" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`[{"page_id":7,"url":"welcome","body":"<a href=\"/files/55/download\">new.pdf</a>"}]`))
+		case r.URL.Path == "/api/v1/courses/42/pages/page_id:7" && r.Method == http.MethodPut:
+			updatedPage = requestBodyString(t, r, "wiki_page", "body")
+			w.WriteHeader(http.StatusOK)
+		case r.URL.Path == "/api/v1/courses/42/assignments" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`[]`))
+		case r.URL.Path == "/api/v1/courses/42/discussion_topics" && r.URL.Query().Get("only_announcements") != "true" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`[]`))
+		case r.URL.Path == "/api/v1/courses/42/discussion_topics" && r.URL.Query().Get("only_announcements") == "true" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`[]`))
+		case r.URL.Path == "/api/v1/courses/42/quizzes" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`[]`))
+		case r.URL.Path == "/api/v1/courses/42/modules" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`[]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	canvasProvider := newReplacementTestCanvas(t, server)
+	err := canvasProvider.RevertFileReplacement(context.Background(), 17, provider.Course{
+		ExternalData: map[string]any{"course_id": "42"},
+	}, provider.File{
+		FileName: "new.pdf", ExternalData: map[string]any{"file_id": int64(55)},
+	}, provider.File{
+		FileName: "old.pdf", ExternalData: map[string]any{"file_id": int64(34)},
+	})
+	if err != nil {
+		t.Fatalf("RevertFileReplacement returned error: %v", err)
+	}
+	if !strings.Contains(updatedPage, "/files/34/") || strings.Contains(updatedPage, "/files/55/") {
+		t.Fatalf("page did not restore original file reference: %q", updatedPage)
+	}
+}
+
 func TestReplacePageFileReferencesFollowsCanvasPagination(t *testing.T) {
 	updatedPages := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

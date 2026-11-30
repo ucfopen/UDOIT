@@ -87,6 +87,10 @@ func (s synchronizationProvider) UpdateContentHTML(context.Context, int64, provi
 func (s synchronizationProvider) ResolveFileReferences(context.Context, provider.Course, []provider.Reference, []provider.File) ([]provider.ResolvedReference, error) {
 	return nil, nil
 }
+
+func (s synchronizationProvider) RevertFileReplacement(context.Context, int64, provider.Course, provider.File, provider.File) error {
+	return nil
+}
 func (s synchronizationProvider) BeginFileUpload(context.Context, int64, provider.Course, provider.File, string, int64) (provider.UploadTarget, error) {
 	return provider.UploadTarget{}, nil
 }

@@ -20,7 +20,9 @@ type FileIssueReader interface {
 
 type FileDataService interface {
 	GetFile(context.Context, int64) (lms.File, error)
+	GetFilesByCourse(context.Context, int64) ([]lms.File, error)
 	CreateReplacementFile(context.Context, int64, int64, lms.UploadedFile) (lms.File, error)
+	RevertFileReplacement(context.Context, auth.Principal, lms.Course, lms.File, lms.File) error
 }
 
 type CourseRetriever interface {
@@ -183,6 +185,69 @@ func (u *CompleteFileReplacementUseCase) Execute(ctx context.Context, cmd Comple
 	return newFile, nil
 }
 
+type RevertFileReplacementCommand struct {
+	Principal   auth.Principal
+	FileIssueID int64
+}
+
+type RevertFileReplacementUseCase struct {
+	fileIssueReader FileIssueReader
+	fileDataService FileDataService
+	courseRetriever CourseRetriever
+}
+
+func NewRevertFileReplacementUseCase(
+	fileIssueReader FileIssueReader,
+	fileDataService FileDataService,
+	courseRetriever CourseRetriever,
+) *RevertFileReplacementUseCase {
+	return &RevertFileReplacementUseCase{
+		fileIssueReader: fileIssueReader,
+		fileDataService: fileDataService,
+		courseRetriever: courseRetriever,
+	}
+}
+
+func (u *RevertFileReplacementUseCase) Execute(ctx context.Context, cmd RevertFileReplacementCommand) (lms.File, error) {
+	original, course, issue, err := loadFileContext(ctx, u.fileIssueReader, u.fileDataService, u.courseRetriever, cmd.Principal, cmd.FileIssueID)
+	if err != nil {
+		return lms.File{}, err
+	}
+	if !issue.IsReviewed() {
+		return lms.File{}, apperr.New(apperr.CodeConflict, "File does not have an active replacement")
+	}
+	if original.IsReplacement {
+		return lms.File{}, apperr.New(apperr.CodeConflict, "A replacement file cannot be reverted as the original")
+	}
+
+	replacementFiles, err := u.fileDataService.GetFilesByCourse(ctx, course.ID)
+	if err != nil {
+		return lms.File{}, err
+	}
+	var replacement lms.File
+	for _, candidate := range replacementFiles {
+		if candidate.IsReplacement && candidate.ReplacesFileID != nil && *candidate.ReplacesFileID == original.ID {
+			if replacement.ID != 0 {
+				return lms.File{}, apperr.Internal("Multiple replacement files reference the same original file")
+			}
+			replacement = candidate
+		}
+	}
+	if replacement.ID == 0 {
+		return lms.File{}, apperr.New(apperr.CodeNotFound, "Replacement file not found")
+	}
+
+	if err := u.fileDataService.RevertFileReplacement(ctx, cmd.Principal, course, replacement, original); err != nil {
+		return lms.File{}, err
+	}
+
+	issue.Unreview()
+	if err := u.fileIssueReader.Update(ctx, issue); err != nil {
+		return lms.File{}, err
+	}
+	return original, nil
+}
+
 func loadFileContext(
 	ctx context.Context,
 	fileIssueReader FileIssueReader,
@@ -209,6 +274,9 @@ func loadFileContext(
 		return lms.File{}, lms.Course{}, nil, err
 	}
 	if course.TenantID != principal.TenantID {
+		return lms.File{}, lms.Course{}, nil, apperr.New(apperr.CodeNotFound, "Course not found")
+	}
+	if principal.CourseID > 0 && principal.CourseID != course.ID {
 		return lms.File{}, lms.Course{}, nil, apperr.New(apperr.CodeNotFound, "Course not found")
 	}
 	return file, course, issue, nil

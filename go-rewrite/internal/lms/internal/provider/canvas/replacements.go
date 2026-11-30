@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+	"rewritetest/internal/lms/internal/provider"
 	"rewritetest/internal/shared/apperr"
 )
 
@@ -56,6 +57,26 @@ func (p *Canvas) replaceCourseFileReferences(ctx context.Context, userID int64, 
 		return err
 	}
 	return p.replaceModuleFileItems(ctx, userID, courseID, oldFileID, newFileID, oldFileName, newFileName)
+}
+
+func (p *Canvas) RevertFileReplacement(ctx context.Context, userID int64, course provider.Course, replacement, original provider.File) error {
+	canvasCourse, err := p.asCanvasCourse(course)
+	if err != nil {
+		return err
+	}
+	replacementFile, err := p.asCanvasCourseFile(replacement)
+	if err != nil {
+		return err
+	}
+	originalFile, err := p.asCanvasCourseFile(original)
+	if err != nil {
+		return err
+	}
+	return p.replaceCourseFileReferences(
+		ctx, userID, canvasCourse.courseID,
+		replacementFile.fileID, originalFile.fileID,
+		replacement.FileName, original.FileName,
+	)
 }
 
 func (p *Canvas) replaceSyllabusFileReference(ctx context.Context, userID int64, courseID, oldFileID, newFileID, oldFileName, newFileName string) error {

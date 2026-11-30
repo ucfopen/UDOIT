@@ -118,20 +118,18 @@ func (r *MySQLFileIssueRepository) GetByCourseID(ctx context.Context, courseID i
 }
 
 func (r *MySQLFileIssueRepository) Update(ctx context.Context, issue *domain.FileIssue) error {
-	reviewerID, err := issue.ReviewerID()
-	if err != nil {
-		return err
-	}
-	reviewedOn, err := issue.ReviewedOn()
-	if err != nil {
-		return err
+	reviewerID := sql.NullInt64{}
+	reviewedOn := sql.NullTime{}
+	if issue.IsReviewed() {
+		reviewerID = sql.NullInt64{Int64: issue.ReviewerIDValue(), Valid: true}
+		reviewedOn = sql.NullTime{Time: issue.ReviewedOnValue(), Valid: true}
 	}
 	return r.queries.MarkFileReviewed(
 		ctx,
 		accessibilitysqlc.MarkFileReviewedParams{
 			ID:         uint64(issue.ID()),
-			ReviewerID: sql.NullInt64{Int64: reviewerID, Valid: true},
-			ReviewedOn: sql.NullTime{Time: reviewedOn, Valid: true},
+			ReviewerID: reviewerID,
+			ReviewedOn: reviewedOn,
 			UpdatedAt:  issue.UpdatedAt(),
 		},
 	)

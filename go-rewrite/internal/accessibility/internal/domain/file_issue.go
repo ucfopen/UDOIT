@@ -78,6 +78,11 @@ func (f *FileIssue) Review(reviewerID int64, reviewedOn time.Time) error {
 	return nil
 }
 
+func (f *FileIssue) Unreview() {
+	f.review = nil
+	f.updatedAt = time.Now()
+}
+
 func (f *FileIssue) ReviewedOn() (time.Time, error) {
 	if f.review == nil {
 		return time.Time{}, fmt.Errorf("Review is nil")

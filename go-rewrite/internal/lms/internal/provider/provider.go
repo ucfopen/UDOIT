@@ -28,6 +28,7 @@ type Provider interface {
 	FetchContentItem(context.Context, int64, Course, ContentItem) (Content, error)
 	UpdateContentHTML(context.Context, int64, Course, ContentItem, string) error
 	ResolveFileReferences(context.Context, Course, []Reference, []File) ([]ResolvedReference, error)
+	RevertFileReplacement(context.Context, int64, Course, File, File) error
 	BeginFileUpload(context.Context, int64, Course, File, string, int64) (UploadTarget, error)
 	CompleteFileUpload(context.Context, int64, Course, File, string, map[string]any) (UploadedFile, error)
 	BeginAuthentication(context.Context, int64, int64, string) (AuthChallenge, error)
