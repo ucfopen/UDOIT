@@ -211,10 +211,18 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 		if gotPrincipal != principal || courseID != 42 {
 			t.Fatalf("unexpected scan request: principal=%+v courseID=%d", gotPrincipal, courseID)
 		}
-		return application.ScanCourseResult{Issues: issues, Files: []application.ScanFileResult{{
-			ID: 34, FileName: "original.pdf", Reviewed: true, ReplacementFileID: &replacementID,
-			References: []application.ScanFileReferenceResult{{ContentItemID: 11, XPath: "/html/body/a[1]"}, {ContentItemID: 11, XPath: "/html/body/a[2]"}},
-		}}}, nil
+		return application.ScanCourseResult{
+			Issues: issues,
+			Files: []application.ScanFileResult{{
+				ID: 34, FileName: "original.pdf", Reviewed: true, ReplacementFileID: &replacementID,
+				References: []application.ScanFileReferenceResult{{ContentItemID: 11, XPath: "/html/body/a[1]"}, {ContentItemID: 11, XPath: "/html/body/a[2]"}},
+			}},
+			HierarchyNodes: []application.ScanHierarchyNode{{ExternalID: "module:9", Kind: "module", Title: "Week 1", Position: 2}},
+			ResourceMemberships: []application.ScanResourceMembership{{
+				ExternalID: "module-item:92", HierarchyExternalID: "module:9", ResourceKind: "file",
+				ResourceExternalID: "file:34", ResourceID: 34, Position: 1,
+			}},
+		}, nil
 	})
 	handler := NewHandler(scanUseCase, nil, nil, nil, nil, nil, nil, nil, nil, testCourseContentAuthorizer(), nil)
 	router := gin.New()
@@ -235,6 +243,8 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 			ReplacementFileID int64                                 `json:"replacementFileId"`
 			References        []application.ScanFileReferenceResult `json:"references"`
 		} `json:"files"`
+		HierarchyNodes []application.ScanHierarchyNode      `json:"hierarchyNodes"`
+		Memberships    []application.ScanResourceMembership `json:"resourceMemberships"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode response: %v", err)
@@ -250,6 +260,12 @@ func TestScanCourseRouteReturnsAllIssuesAsJSON(t *testing.T) {
 	}
 	if len(body.Files) != 1 || body.Files[0].ID != 34 || !body.Files[0].Reviewed || body.Files[0].ReplacementFileID != 55 || len(body.Files[0].References) != 2 {
 		t.Fatalf("file scan result omitted status or multiple references: %+v", body.Files)
+	}
+	if len(body.HierarchyNodes) != 1 || body.HierarchyNodes[0].ExternalID != "module:9" {
+		t.Fatalf("hierarchy nodes missing from scan response: %+v", body.HierarchyNodes)
+	}
+	if len(body.Memberships) != 1 || body.Memberships[0].ResourceID != 34 || body.Memberships[0].ResourceExternalID != "file:34" {
+		t.Fatalf("resource memberships missing local resource ID: %+v", body.Memberships)
 	}
 }
 

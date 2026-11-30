@@ -493,7 +493,18 @@ func (h *Handler) handleScanCourse(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, map[string]any{"issues": serializeHTMLIssues(scanResult.Issues), "files": scanResult.Files})
+	hierarchyNodes := scanResult.HierarchyNodes
+	if hierarchyNodes == nil {
+		hierarchyNodes = []application.ScanHierarchyNode{}
+	}
+	resourceMemberships := scanResult.ResourceMemberships
+	if resourceMemberships == nil {
+		resourceMemberships = []application.ScanResourceMembership{}
+	}
+	c.JSON(http.StatusOK, map[string]any{
+		"issues": serializeHTMLIssues(scanResult.Issues), "files": scanResult.Files,
+		"hierarchyNodes": hierarchyNodes, "resourceMemberships": resourceMemberships,
+	})
 }
 
 func (h *Handler) handleScanContentItem(c *gin.Context) {

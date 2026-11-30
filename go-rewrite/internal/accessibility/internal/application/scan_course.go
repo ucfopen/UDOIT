@@ -27,8 +27,29 @@ type ScanReportCreator interface {
 }
 
 type ScanCourseResult struct {
-	Issues []*domain.HTMLIssue
-	Files  []ScanFileResult
+	Issues              []*domain.HTMLIssue
+	Files               []ScanFileResult
+	HierarchyNodes      []ScanHierarchyNode
+	ResourceMemberships []ScanResourceMembership
+}
+
+type ScanHierarchyNode struct {
+	ExternalID       string         `json:"externalId"`
+	ParentExternalID string         `json:"parentExternalId,omitempty"`
+	Kind             string         `json:"kind"`
+	Title            string         `json:"title"`
+	Position         int64          `json:"position"`
+	ExternalData     map[string]any `json:"externalData,omitempty"`
+}
+
+type ScanResourceMembership struct {
+	ExternalID          string         `json:"externalId"`
+	HierarchyExternalID string         `json:"hierarchyExternalId"`
+	ResourceKind        string         `json:"resourceKind"`
+	ResourceExternalID  string         `json:"resourceExternalId"`
+	ResourceID          int64          `json:"resourceId"`
+	Position            int64          `json:"position"`
+	ExternalData        map[string]any `json:"externalData,omitempty"`
 }
 
 type ScanFileResult struct {
@@ -259,7 +280,44 @@ func (u *ScanCourseUseCase) ExecuteWithProgress(ctx context.Context, principal a
 	if issues == nil {
 		issues = []*domain.HTMLIssue{}
 	}
-	result := ScanCourseResult{Issues: issues, Files: make([]ScanFileResult, 0, len(scanData.Files))}
+	result := ScanCourseResult{
+		Issues: issues, Files: make([]ScanFileResult, 0, len(scanData.Files)),
+		HierarchyNodes:      make([]ScanHierarchyNode, len(scanData.HierarchyNodes)),
+		ResourceMemberships: make([]ScanResourceMembership, 0, len(scanData.ResourceMemberships)),
+	}
+	for i, node := range scanData.HierarchyNodes {
+		result.HierarchyNodes[i] = ScanHierarchyNode{
+			ExternalID: node.ExternalID, ParentExternalID: node.ParentExternalID,
+			Kind: node.Kind, Title: node.Title, Position: node.Position, ExternalData: node.ExternalData,
+		}
+	}
+	contentIDsByExternalID := make(map[string]int64, len(scanData.Contents))
+	for _, content := range scanData.Contents {
+		contentIDsByExternalID[content.ExternalID] = content.ID
+	}
+	fileIDsByExternalID := make(map[string]int64, len(scanData.Files))
+	for _, file := range scanData.Files {
+		fileIDsByExternalID[file.ExternalID] = file.ID
+	}
+	for _, membership := range scanData.ResourceMemberships {
+		var resourceID int64
+		switch membership.ResourceKind {
+		case "content":
+			resourceID = contentIDsByExternalID[membership.ResourceExternalID]
+		case "file":
+			resourceID = fileIDsByExternalID[membership.ResourceExternalID]
+		default:
+			continue
+		}
+		if resourceID == 0 {
+			continue
+		}
+		result.ResourceMemberships = append(result.ResourceMemberships, ScanResourceMembership{
+			ExternalID: membership.ExternalID, HierarchyExternalID: membership.HierarchyExternalID,
+			ResourceKind: membership.ResourceKind, ResourceExternalID: membership.ResourceExternalID,
+			ResourceID: resourceID, Position: membership.Position, ExternalData: membership.ExternalData,
+		})
+	}
 	for _, file := range scanData.Files {
 		fileIssue, err := u.fileIssueRepository.GetByFileID(ctx, file.ID)
 		if err != nil {

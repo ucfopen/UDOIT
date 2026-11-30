@@ -248,11 +248,20 @@ func TestScanCourseReturnsAllFilesAndTheirReferencesRegardlessOfReviewState(t *t
 		issueRepository,
 		scanCourseFileIssueRepository{byFileID: map[int64]*domain.FileIssue{34: reviewedIssue}},
 		scanCourseDataServiceFunc(func(context.Context, auth.Principal, int64, map[int64]map[string]any) (lms.CourseSynchronization, error) {
-			return lms.CourseSynchronization{Files: []lms.File{
-				{ID: 34, CourseID: 42, FileName: "original.pdf"},
-				{ID: 55, CourseID: 42, IsReplacement: true, FileName: "replacement.pdf"},
-				{ID: 77, CourseID: 42, FileName: "unused.pdf"},
-			}}, nil
+			return lms.CourseSynchronization{
+				Contents:       []lms.ScannableContent{{ID: 11, ExternalID: "page:welcome", HTMLFetched: true}},
+				HierarchyNodes: []lms.HierarchyNode{{ExternalID: "module:9", Kind: "module", Title: "Week 1"}},
+				ResourceMemberships: []lms.ResourceMembership{
+					{ExternalID: "module-item:91", HierarchyExternalID: "module:9", ResourceKind: "content", ResourceExternalID: "page:welcome"},
+					{ExternalID: "module-item:92", HierarchyExternalID: "module:9", ResourceKind: "file", ResourceExternalID: "file:34"},
+					{ExternalID: "module-item:93", HierarchyExternalID: "module:9", ResourceKind: "file", ResourceExternalID: "file:34"},
+				},
+				Files: []lms.File{
+					{ID: 34, CourseID: 42, ExternalID: "file:34", FileName: "original.pdf"},
+					{ID: 55, CourseID: 42, IsReplacement: true, ExternalID: "file:55", FileName: "replacement.pdf"},
+					{ID: 77, CourseID: 42, ExternalID: "file:77", FileName: "unused.pdf"},
+				},
+			}, nil
 		}),
 		scanCourseReferenceServiceFunc(func(context.Context, auth.Principal, int64, []lms.FileReferenceInput) ([]lms.ResolvedFileReference, error) {
 			return []lms.ResolvedFileReference{
@@ -284,6 +293,15 @@ func TestScanCourseReturnsAllFilesAndTheirReferencesRegardlessOfReviewState(t *t
 	}
 	if result.Files[2].ID != 77 || result.Files[2].Reviewed || len(result.Files[2].References) != 0 {
 		t.Fatalf("unreviewed unreferenced file should be present: %+v", result.Files[2])
+	}
+	if len(result.HierarchyNodes) != 1 || result.HierarchyNodes[0].ExternalID != "module:9" {
+		t.Fatalf("hierarchy nodes = %+v, want module:9", result.HierarchyNodes)
+	}
+	if len(result.ResourceMemberships) != 3 {
+		t.Fatalf("resource memberships = %+v, want all three placements including duplicate file placements", result.ResourceMemberships)
+	}
+	if result.ResourceMemberships[0].ResourceID != 11 || result.ResourceMemberships[1].ResourceID != 34 || result.ResourceMemberships[2].ResourceID != 34 {
+		t.Fatalf("membership local IDs = %+v, want content 11 and file IDs 34, 34", result.ResourceMemberships)
 	}
 }
 
