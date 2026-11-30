@@ -9,16 +9,16 @@ import (
 	"rewritetest/internal/lms/internal/provider"
 )
 
-func TestGetContentSkipsPageBodyWhenSnapshotMatches(t *testing.T) {
+func TestGetContentFetchesPageBodiesInListing(t *testing.T) {
 	const updatedAt = "2026-10-23T12:00:00Z"
 	pageBodyRequests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v1/courses/42/pages":
-			if r.URL.Query().Get("per_page") != "100" {
+			if r.URL.Query().Get("per_page") != "100" || r.URL.Query().Get("include[]") != "body" {
 				t.Errorf("unexpected page listing query: %s", r.URL.RawQuery)
 			}
-			_, _ = w.Write([]byte(`[{"page_id":7,"url":"welcome","updated_at":"` + updatedAt + `"}]`))
+			_, _ = w.Write([]byte(`[{"page_id":7,"url":"welcome","updated_at":"` + updatedAt + `","body":"<p>body from listing</p>"}]`))
 		case "/api/v1/courses/42/pages/page_id:7":
 			pageBodyRequests++
 			_, _ = w.Write([]byte(`{"page_id":7,"url":"welcome","updated_at":"` + updatedAt + `","body":"<p>body</p>"}`))
@@ -44,14 +44,14 @@ func TestGetContentSkipsPageBodyWhenSnapshotMatches(t *testing.T) {
 		t.Fatalf("GetContent returned error: %v", err)
 	}
 	if pageBodyRequests != 0 {
-		t.Fatalf("requested page body %d times with a matching snapshot, want none", pageBodyRequests)
+		t.Fatalf("requested page body separately %d times, want it from the listing", pageBodyRequests)
 	}
 	if len(result.ContentItems) != 1 {
 		t.Fatalf("content items = %+v, want the complete single-item listing", result.ContentItems)
 	}
 	page := result.ContentItems[0]
-	if page.ExternalID != "page:welcome" || page.HTMLFetched || page.HTML != "" {
-		t.Fatalf("content item = %+v, want identified item with HTMLFetched=false", page)
+	if page.ExternalID != "page:welcome" || !page.HTMLFetched || page.HTML != "<p>body from listing</p>" {
+		t.Fatalf("content item = %+v, want HTML from the listing with HTMLFetched=true", page)
 	}
 	if page.Snapshot["updated_at"] != updatedAt {
 		t.Fatalf("snapshot = %v, want updated_at %q", page.Snapshot, updatedAt)

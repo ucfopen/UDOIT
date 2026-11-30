@@ -117,17 +117,7 @@ func (p *Canvas) GetContent(
 
 	courseContents := make([]provider.Content, 0, totalContent)
 	for _, page := range pages {
-		pageHTML := ""
-		pageHTMLFetched := false
 		updatedAt := page.UpdatedAt
-		if current, ok := currentByExternalID["page:"+page.URL]; !ok || !canReuseCanvasSnapshot(current.Snapshot, updatedAt) {
-			pageContent, err := fetchOne[PageResponse](p, ctx, userID, "/api/v1/courses/"+canvasCourse.courseID+"/pages/page_id:"+strconv.Itoa(page.PageID)+"?include[]=body")
-			if err != nil {
-				return provider.ContentSnapshot{}, err
-			}
-			pageHTML = pageContent.Body
-			pageHTMLFetched = true
-		}
 		courseContents = append(courseContents, provider.Content{
 			ExternalID: "page:" + page.URL, // TODO: evaluate whether this is the best external ID
 			ExternalData: map[string]any{
@@ -135,8 +125,8 @@ func (p *Canvas) GetContent(
 				"updated_at":   page.UpdatedAt,
 				"content_type": string(canvasContentTypePage),
 			},
-			HTML:        pageHTML,
-			HTMLFetched: pageHTMLFetched,
+			HTML:        page.Body,
+			HTMLFetched: true,
 			Snapshot:    canvasContentSnapshot(map[string]any{"updated_at": updatedAt}),
 		})
 	}
@@ -603,7 +593,7 @@ type CanvasModuleItemResponse struct {
 }
 
 func (p *Canvas) getPages(ctx context.Context, userID int64, canvasCourseID string) ([]PageResponse, error) {
-	path := "/api/v1/courses/" + canvasCourseID + "/pages?per_page=100"
+	path := "/api/v1/courses/" + canvasCourseID + "/pages?include[]=body&per_page=100"
 	return fetchPaginated[PageResponse](p, ctx, userID, path, nil)
 }
 
