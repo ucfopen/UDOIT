@@ -72,6 +72,15 @@
         <p class="status" id="scan-progress" aria-live="polite">Waiting for a scan.</p>
       </section>
 
+      <section class="card" id="hierarchy-panel" aria-labelledby="hierarchy-title">
+        <div class="card-title-row">
+          <h2 id="hierarchy-title">Course Hierarchy</h2>
+          <span class="chip" id="hierarchy-count">Not scanned</span>
+        </div>
+        <p class="status" id="hierarchy-status" aria-live="polite">Scan a course to load its hierarchy.</p>
+        <div id="hierarchy-tree" class="hierarchy-tree" aria-live="polite"></div>
+      </section>
+
       <section class="card" id="html-issue-panel" hidden>
         <div class="card-title-row">
           <h2>Fix HTML Issue</h2>

@@ -129,6 +129,89 @@ body {
   font-size: 0.96rem;
 }
 
+.hierarchy-tree {
+  margin-top: 12px;
+}
+
+.hierarchy-list,
+.placement-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hierarchy-list .hierarchy-list {
+  margin: 10px 0 0 18px;
+  padding-left: 14px;
+  border-left: 2px solid #dce7e2;
+}
+
+.hierarchy-node {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid #d7e1dc;
+  border-radius: 8px;
+  background: #fbfdfc;
+}
+
+.hierarchy-node-heading,
+.placement-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.hierarchy-node-title,
+.placement-title {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.hierarchy-kind,
+.placement-kind {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.hierarchy-meta,
+.placement-meta {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+.placement-list {
+  display: grid;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.placement {
+  padding: 9px 10px;
+  border-radius: 7px;
+  background: #eef5f1;
+}
+
+.placement-empty {
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.hierarchy-unassigned {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px dashed #afc0ba;
+  border-radius: 8px;
+}
+
+.hierarchy-unassigned h3 {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
 .report-issue-list {
   margin: 0;
   padding-left: 22px;

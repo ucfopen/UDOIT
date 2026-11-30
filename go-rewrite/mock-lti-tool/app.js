@@ -1,3 +1,5 @@
+import { buildCourseHierarchy } from "./hierarchy.mjs";
+
 const defaultsKey = "mock-lti-tool.defaults";
 
 const launchModeEl = document.getElementById("launch-mode");
@@ -22,6 +24,9 @@ const fileIDInput = document.getElementById("file-id");
 const courseIDInput = document.getElementById("course-id-input");
 const realtimeStatusEl = document.getElementById("realtime-status");
 const scanProgressEl = document.getElementById("scan-progress");
+const hierarchyCountEl = document.getElementById("hierarchy-count");
+const hierarchyStatusEl = document.getElementById("hierarchy-status");
+const hierarchyTreeEl = document.getElementById("hierarchy-tree");
 const htmlIssuePanel = document.getElementById("html-issue-panel");
 const htmlIssuePosition = document.getElementById("html-issue-position");
 const htmlIssueSummary = document.getElementById("html-issue-summary");
@@ -173,6 +178,9 @@ scanCourseBtn.addEventListener("click", async () => {
   selectedHtmlIssueIndex = -1;
   htmlEditor.value = "";
   htmlIssuePanel.hidden = false;
+  renderCourseHierarchy([], []);
+  hierarchyCountEl.textContent = "Scanning";
+  hierarchyStatusEl.textContent = "Loading course hierarchy…";
   renderHTMLIssueSelection();
   setIssuePanelStatus("Scanning course...");
   scanProgressEl.textContent = "Waiting for scan progress…";
@@ -180,6 +188,7 @@ scanCourseBtn.addEventListener("click", async () => {
     const response = await requestJSON(`/go/accessibility/scan/courses/${courseID}`, { method: "POST" });
     renderPayload(response.payload);
     if (!response.ok) throw new Error(response.payload?.error?.message || `Scan failed (${response.status})`);
+    renderCourseHierarchy(response.payload?.hierarchyNodes, response.payload?.resourceMemberships);
     scanProgressEl.textContent = "Scan complete.";
     htmlIssues = Array.isArray(response.payload?.issues) ? response.payload.issues : [];
     htmlIssuePanel.hidden = false;
@@ -196,9 +205,121 @@ scanCourseBtn.addEventListener("click", async () => {
     await loadReportHistory(courseID);
   } catch (error) {
     scanProgressEl.textContent = "Scan failed.";
+    hierarchyCountEl.textContent = "Unavailable";
+    hierarchyStatusEl.textContent = "The hierarchy could not be loaded for this scan.";
     setIssuePanelStatus(error instanceof Error ? error.message : String(error), true);
   }
 });
+
+function renderCourseHierarchy(nodes, memberships) {
+  const hierarchy = buildCourseHierarchy(nodes, memberships);
+  const nodeCount = hierarchy.roots.reduce((count, entry) => count + countHierarchyNodes(entry), 0);
+  const membershipCount = hierarchy.roots.reduce((count, entry) => count + countHierarchyMemberships(entry), 0)
+    + hierarchy.unassignedMemberships.length;
+
+  hierarchyTreeEl.replaceChildren();
+  hierarchyCountEl.textContent = `${nodeCount} node${nodeCount === 1 ? "" : "s"} · ${membershipCount} placement${membershipCount === 1 ? "" : "s"}`;
+
+  if (nodeCount === 0 && membershipCount === 0) {
+    hierarchyStatusEl.textContent = "No hierarchy nodes or resource placements were returned for this course.";
+    return;
+  }
+
+  hierarchyStatusEl.textContent = "Course structure and resource placements from the latest scan.";
+  if (hierarchy.roots.length > 0) {
+    const list = document.createElement("ul");
+    list.className = "hierarchy-list";
+    hierarchy.roots.forEach((entry) => list.appendChild(renderHierarchyNode(entry)));
+    hierarchyTreeEl.appendChild(list);
+  }
+
+  if (hierarchy.unassignedMemberships.length > 0) {
+    const section = document.createElement("section");
+    section.className = "hierarchy-unassigned";
+    const heading = document.createElement("h3");
+    heading.textContent = "Placements without a hierarchy node";
+    section.appendChild(heading);
+    section.appendChild(renderMembershipList(hierarchy.unassignedMemberships));
+    hierarchyTreeEl.appendChild(section);
+  }
+}
+
+function renderHierarchyNode(entry) {
+  const item = document.createElement("li");
+  item.className = "hierarchy-node";
+
+  const heading = document.createElement("div");
+  heading.className = "hierarchy-node-heading";
+  const title = document.createElement("span");
+  title.className = "hierarchy-node-title";
+  title.textContent = entry.node.title || entry.node.externalId || "Untitled node";
+  const kind = document.createElement("span");
+  kind.className = "hierarchy-kind";
+  kind.textContent = entry.node.kind || "node";
+  heading.append(title, kind);
+  item.appendChild(heading);
+
+  const meta = document.createElement("p");
+  meta.className = "hierarchy-meta";
+  meta.textContent = `Position ${displayValue(entry.node.position)} · ${entry.node.externalId || "No external ID"}`;
+  item.appendChild(meta);
+
+  if (entry.memberships.length > 0) {
+    item.appendChild(renderMembershipList(entry.memberships));
+  } else {
+    const empty = document.createElement("p");
+    empty.className = "placement-empty";
+    empty.textContent = "No resource placements.";
+    item.appendChild(empty);
+  }
+
+  if (entry.children.length > 0) {
+    const children = document.createElement("ul");
+    children.className = "hierarchy-list";
+    entry.children.forEach((child) => children.appendChild(renderHierarchyNode(child)));
+    item.appendChild(children);
+  }
+  return item;
+}
+
+function renderMembershipList(memberships) {
+  const list = document.createElement("ul");
+  list.className = "placement-list";
+  memberships.forEach((membership) => {
+    const item = document.createElement("li");
+    item.className = "placement";
+
+    const heading = document.createElement("div");
+    heading.className = "placement-heading";
+    const title = document.createElement("span");
+    title.className = "placement-title";
+    title.textContent = membership.externalData?.title || `${membership.resourceKind || "resource"} ${displayValue(membership.resourceId)}`;
+    const kind = document.createElement("span");
+    kind.className = "placement-kind";
+    kind.textContent = membership.resourceKind || "resource";
+    heading.append(title, kind);
+    item.appendChild(heading);
+
+    const meta = document.createElement("p");
+    meta.className = "placement-meta";
+    meta.textContent = `Resource ID ${displayValue(membership.resourceId)} · ${membership.resourceExternalId || "No external resource ID"} · Position ${displayValue(membership.position)} · Placement ${membership.externalId || "No external ID"}`;
+    item.appendChild(meta);
+    list.appendChild(item);
+  });
+  return list;
+}
+
+function countHierarchyNodes(entry) {
+  return 1 + entry.children.reduce((count, child) => count + countHierarchyNodes(child), 0);
+}
+
+function countHierarchyMemberships(entry) {
+  return entry.memberships.length + entry.children.reduce((count, child) => count + countHierarchyMemberships(child), 0);
+}
+
+function displayValue(value) {
+  return value == null || value === "" ? "—" : String(value);
+}
 
 function connectRealtimeEvents() {
   const events = new EventSource("/go/events", { withCredentials: true });
