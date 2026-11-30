@@ -43,7 +43,10 @@ func (p *Canvas) ResolveFileReferences(_ context.Context, _ provider.Course, ref
 			continue
 		}
 
-		key := ref.ContentExternalID + ":" + fileExternalID
+		// Keep each HTML instance so the accessibility UI can show the number of
+		// occurrences. A scanner/provider may report the same XPath more than once,
+		// so deduplicate only identical locations.
+		key := ref.ContentExternalID + ":" + fileExternalID + ":" + ref.XPath
 		if _, exists := seen[key]; exists {
 			continue
 		}
