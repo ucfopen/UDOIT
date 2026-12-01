@@ -53,17 +53,17 @@
   "summary.button.fix_issues": "Resolver",
   "summary.button.fix_potentials": "Resolver",
   "summary.button.fix_files": "Revisar",
-  
+
   "barriers.title": "Resolver Barreras",
   "barriers.subtitle": "Las barreras se agrupan por tipo. Selecciona un grupo a continuación para ver dónde ocurren estas barreras en tu curso.",
 
   "files.title": "Revisar Archivos",
   "files.subtitle": "Los archivos no se pueden escanear automáticamente con UDOIT. Revisa los archivos del curso para detectar problemas comunes de accesibilidad y actualízalos si es necesario.",
-  "files.button.delete_unused_files": "TODO: Delete Unused Files",
-  "files.button.delete_selected": "TODO: Delete Selected",
-  "files.label.select_all_unused_files": "TODO: Select All Unused Files",
-  "files.label.selected_count": "TODO: {count} file(s) selected",
-  "files.msg.no_unused_files": "TODO: No unused files were found.",
+  "files.button.delete_unused_files": "Eliminar archivos sin usar",
+  "files.button.delete_selected": "Eliminar archivos seleccionados",
+  "files.label.select_all_unused_files": "Seleccionar todos los archivos sin usar",
+  "files.label.selected_count": "{count} archivo(s) seleccionado(s)",
+  "files.msg.no_unused_files": "No se encontraron archivos sin usar",
 
   "report.title": "Reportes",
   "report.subtitle": "Ver y imprimir reportes detallados de accesibilidad para tu curso actualmente o a lo largo del tiempo.",
