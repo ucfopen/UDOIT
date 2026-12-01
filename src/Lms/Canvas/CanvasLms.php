@@ -187,34 +187,8 @@ class CanvasLms implements LmsInterface
         $childContentItems = [];
 
         if (!$force && $contentItem) {
-            switch($contentType) {
-                case 'syllabus':
-                case 'announcement':
-                case 'discussion_topic':
-                case 'quiz_question':
-                    $output->writeln("" . $contentType . "");
-                    
-                    $contentItemTitle = $contentItem->getTitle();
-                    $contentItemBody = $contentItem->getBody();
-
-                    $lmsTitle = $lmsContent['title'];
-                    $lmsBody = $lmsContent['body'];                
-
-                    if ($contentItemTitle !== $lmsTitle) {
-                        $output->writeln("title has been changed");
-                        $contentItem->update($lmsContent);
-                    } 
-
-                    if ($contentItemBody === $lmsBody) {
-                        $contentItem->setActive(true);
-                        return;
-                    }
-                    else {
-                        $output->writeln("Body has been changed");
-                    }
-
-                    break;
-                case 'quiz':
+            if ($contentType === 'quiz') {
+                
                     // get version number and associated question IDs from metadata
                     $metadata = json_decode($contentItem->getMetadata() ?? '{}', true);
                     $contentVersionNumber = $metadata['quizVersion'] ?? null;
@@ -223,10 +197,9 @@ class CanvasLms implements LmsInterface
 
                     if ($contentVersionNumber !== null 
                         && $contentVersionNumber === $lmsVersionNumber 
-                        && $contentItem->isPublished()
+                        && $lmsContent['status'] === true
                         && is_array($questionIDs)) {
 
-                             // this should in theory ensure that inactive questions remain inactive
                             $quizQuestions = $questionIDs === [] ? [] : $this->contentItemRepo->findBy(
                                 [
                                     'course' => $course,
@@ -235,19 +208,22 @@ class CanvasLms implements LmsInterface
                                 ]
                             );
 
-                            $output->writeln("quiz questions: " . count($quizQuestions) . "");
-                            $output->writeln("quiz ids: " . count($questionIDs) . "");
-                            if (count($quizQuestions) === count($questionIDs)) {
+                            $foundIDs = [];
+
+                            foreach ($quizQuestions as $question) {
+                                $foundIDs[] = $question->getLmsContentId();
+                            }
+
+                            if (empty(array_diff($questionIDs, $foundIDs))) {
                                 foreach ($quizQuestions as $question) {
                                     $question->setActive(true);
                                 }
-                            }
-                            
-                            $contentItem->setActive(true);
-                            return;
+                                $contentItem->setActive(true);
+                                return;
+                            }         
                     }
-                    break;
             }
+
             $contentItemUpdated = $contentItem->getUpdated();
             $lmsUpdated = new \DateTime($lmsContent['updated'], UtilityService::$timezone);
             if ($contentItemUpdated == $lmsUpdated) {
@@ -284,9 +260,6 @@ class CanvasLms implements LmsInterface
 
         // some content types don't have an updated date, so we'll compare content
         // to find out if content has changed.
-
-        // quizzes need to be compared against version number
-        // discussions and announcements need to have their title and body compared
         if (in_array($contentType, ['syllabus', 'discussion_topic', 'announcement', 'quiz'])) {
             if ($contentItem->getBody() === $lmsContent['body']) {
                 if ($contentItem->getUpdated()) {
@@ -313,8 +286,6 @@ class CanvasLms implements LmsInterface
             }
 
             $questionIDs = array_column($quizQuestions, 'id');
-            //$output->writeln(print_r($questionIds, true));
-            //$output->writeln("# of questions: " . count($questionIds) . "");
 
             $metadata['quizVersion'] = $lmsContent['version_number'] ?? null;
             $metadata['questionIDs'] = $questionIDs;
@@ -439,148 +410,6 @@ class CanvasLms implements LmsInterface
         $course->setActive(true);
 
         $this->entityManager->flush();
-    }
-
-    public function getSyllabus(Course $course, User $user) {
-
-        $output = new ConsoleOutput();
-
-        $apiToken = $this->getApiToken($user);
-        $apiDomain = $this->getApiDomain($user);
-
-        $courseId = $course->getLmsCourseId();
-
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
-
-        $url = "courses/{$courseId}?include[]=syllabus_body";
-
-        $res = $canvasApi->apiGet($url);
-        
-        $syllabusList = $res->getContent();
-
-        return $syllabusList;
-
-    }
-
-    public function getAnnouncements(Course $course, user $user) {
-        $output = new ConsoleOutput();
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-
-        $courseId = $course->getLmsCourseId();
-
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
-
-        $url = "/announcements?context_codes[]=course_{$courseId}";
-
-        $res = $canvasApi->apiGet($url);
-
-        $announcementList = $res->getContent();
-
-        $cleanedList = [];
-
-        foreach ($announcementList as $announcement) {
-            $announcementId = $announcement['id'];
-            $announcementTitle = $announcement['title'];
-            // technically not body but message
-            $announcementBody = $announcement['message'];
-
-            $cleanedList[] = [
-                'id' => $announcementId,
-                'title' => $announcementTitle,
-                'body' => $announcementBody,
-            ];
-
-
-        };
-
-        return $cleanedList;
-    }
-
-    public function getDiscussions(Course $course, User $user) {
-        $output = new ConsoleOutput(); // log
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-
-        $courseId = $course->getLmsCourseId();
-
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
-
-        $url = "courses/{$courseId}/discussion_topics";
-
-        $res = $canvasApi->apiGet($url);
-
-        $discussionList = $res->getContent();
-
-        return $discussionList;
-    }
-
-    // List all quiz objects
-    public function getQuizzes(Course $course, User $user) {
-        $output = new ConsoleOutput(); // log
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-
-        $courseId = $course->getLmsCourseId();
-
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
-
-        $url = "courses/{$courseId}/quizzes";
-
-        $res = $canvasApi->apiGet($url);
-
-        $quizList = $res->getContent();
-
-        $cleanedList = [];
-
-        foreach ($quizList as $quiz) {
-            $quizId = $quiz['id'];
-            $quizTitle = $quiz['title'];
-            $quizVersion = $quiz['version_number'];
-
-            $quizPublished = $quiz['published'];
-            
-            
-            if (empty($quizPublished)) {
-                $output->writeLn("The quiz: $quizTitle is not published, setting quizPublished to 0");
-                $quizPublished = 0;
-            }
-            
-
-            /*
-            $output->writeLn("Is the quiz, " . $quizTitle . "published : " . $quizPublished . "");
-
-            */
-
-            $cleanedList[] = [
-                'id' => $quizId,
-                'title' => $quizTitle,
-                'version' => $quizVersion,
-                'published?' => $quizPublished
-            ];
-        }
-
-        return $cleanedList;
-
-    }
-
-    // get list of quiz questions
-    public function getQuizQuestions(Course $course, User $user, int $quizId) {
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-
-        $courseId = $course->getLmsCourseId();
-
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
-
-        $url = "courses/{$courseId}/quizzes/{$quizId}/questions";
-
-        $res = $canvasApi->apiGet($url);
-
-        $questionsList = $res->getContent();
-
-        return $questionsList;
-
     }
 
     // Get content from Canvas and update content items
