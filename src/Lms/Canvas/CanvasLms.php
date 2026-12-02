@@ -186,6 +186,43 @@ class CanvasLms implements LmsInterface
         $childContentItems = [];
 
         if (!$force && $contentItem) {
+            if ($contentType === 'quiz') {
+                
+                    // get version number and associated question IDs from metadata
+                    $metadata = json_decode($contentItem->getMetadata() ?? '{}', true);
+                    $contentVersionNumber = $metadata['quizVersion'] ?? null;
+                    $lmsVersionNumber = $lmsContent['version_number'] ?? null;
+                    $questionIDs = $metadata['questionIDs'] ?? null;
+
+                    if ($contentVersionNumber !== null 
+                        && $contentVersionNumber === $lmsVersionNumber 
+                        && $lmsContent['status'] === true
+                        && is_array($questionIDs)) {
+
+                            $quizQuestions = $questionIDs === [] ? [] : $this->contentItemRepo->findBy(
+                                [
+                                    'course' => $course,
+                                    'contentType' => 'quiz_question',
+                                    'lmsContentId' => $questionIDs,
+                                ]
+                            );
+
+                            $foundIDs = [];
+
+                            foreach ($quizQuestions as $question) {
+                                $foundIDs[] = $question->getLmsContentId();
+                            }
+
+                            if (empty(array_diff($questionIDs, $foundIDs))) {
+                                foreach ($quizQuestions as $question) {
+                                    $question->setActive(true);
+                                }
+                                $contentItem->setActive(true);
+                                return;
+                            }         
+                    }
+            }
+
             $contentItemUpdated = $contentItem->getUpdated();
             $lmsUpdated = new \DateTime($lmsContent['updated'], UtilityService::$timezone);
             if ($contentItemUpdated == $lmsUpdated) {
@@ -237,10 +274,21 @@ class CanvasLms implements LmsInterface
             $url = $this->getCourseContentItemUrls($course->getLmsCourseId(), $contentType, $lmsContent['id']);
             $quizResponse = $canvasApi->apiGet($url);
             $quizQuestions = $quizResponse->getContent();
-
             foreach ($quizQuestions as $question) {
                 $this->saveOrUpdateContentItem($canvasApi, $course, 'quiz_question', $question, $force, $lmsContent['id']);
             }
+
+            $metadata = json_decode($contentItem->getMetadata() ?? '{}', true);
+
+            if (!is_array($metadata)) {
+                $metadata = [];
+            }
+
+            $questionIDs = array_column($quizQuestions, 'id');
+
+            $metadata['quizVersion'] = $lmsContent['version_number'] ?? null;
+            $metadata['questionIDs'] = $questionIDs;
+            $contentItem->setMetadata(json_encode($metadata, JSON_THROW_ON_ERROR));
         }
     }
 
@@ -1035,6 +1083,7 @@ class CanvasLms implements LmsInterface
                 $out['id'] = $lmsContent['id'];
                 $out['title'] = $lmsContent['title'];
                 $out['updated'] = 'now';
+                $out['version_number'] = $lmsContent['version_number'];
                 $out['body'] = $lmsContent['description'];
                 $out['status'] = $lmsContent['published'];
                 $out['url'] = "{$baseUrl}/quizzes/{$lmsContent['id']}";
