@@ -21,7 +21,7 @@ jobs:
         uses: overtrue/phplint@9.8.4
         with:
           path: .
-          options: --configuration=.phplint.yml
+          options: --cache-adapter=never
 
       - name: Install Corepack
         run: npm install --global corepack@latest
