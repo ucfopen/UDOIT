@@ -19,6 +19,8 @@ jobs:
 
       - name: Check PHP syntax errors
         uses: overtrue/phplint@9.8.4
+        with:
+          options: '--no-cache'
 
       - name: Install Corepack
         run: npm install --global corepack@latest
