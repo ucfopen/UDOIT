@@ -1165,6 +1165,7 @@ class CanvasLms implements LmsInterface
             // Files
             'url:GET|/api/v1/courses/:course_id/files',
             'url:GET|/api/v1/courses/:course_id/files/:id',
+            'url:DELETE|/api/v1/files/:id',
 
             // Media Objects
             'url:GET|/api/v1/media_objects/:media_object_id/media_tracks',
