@@ -50,3 +50,5 @@ yarn-error.log
 ###< phpunit/phpunit ###
 
 *.env
+
+.phplint.cache
