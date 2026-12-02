@@ -1,0 +1,12 @@
+FROM node:26-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends nginx \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm /etc/nginx/sites-enabled/default \
+    && npm install --global corepack \
+    && corepack enable \
+    && corepack install --global yarn@4
+
+COPY --chmod=755 web-entrypoint.sh /usr/local/bin/web-entrypoint
+WORKDIR /var/www/html
+CMD ["web-entrypoint"]

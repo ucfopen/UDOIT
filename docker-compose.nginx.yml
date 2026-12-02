@@ -25,7 +25,9 @@ services:
   #     POSTGRES_DB: udoit
   web:
       container_name: udoit-web
-      image: nginx:latest
+      build:
+        context: ./build/nginx
+        dockerfile: Dockerfile.web
       ports:
         - "8000:80"
       volumes:
@@ -47,39 +49,17 @@ services:
           target: /usr/local/etc/php/conf.d/php-custom.ini
       env_file:
         - .env
-  composer:
-      container_name: udoit-composer
-      build:
-        context: ./build/nginx
-        dockerfile: Dockerfile.composer
       command: >
         sh -c '
-          if [ "$APP_ENV" = "dev" ]; then
+          if [ "$$APP_ENV" = "dev" ]; then
             echo "composer install (dev)" &&
-            composer install --no-interaction --no-progress --optimize-autoloader;
+            composer install --no-interaction --no-progress --optimize-autoloader
           else
             echo "composer install (prod)" &&
-            composer install --no-dev --no-interaction --no-progress --optimize-autoloader;
-          fi
+            composer install --no-dev --no-interaction --no-progress --optimize-autoloader
+          fi &&
+          exec php-fpm
         '
-      volumes:
-        - ./:/app
-      env_file:
-        - .env
-  yarn:
-      container_name: udoit-yarn
-      build:
-        context: ./build/nginx
-        dockerfile: Dockerfile.yarn
-      volumes:
-        - ./:/app
-      env_file:
-        - .env
-      command: >
-        bash -c '
-        cd /app &&
-        yarn install &&
-        yarn watch'
   ace:
     container_name: udoit-ace
     image: ghcr.io/ucfopen/equal-access-server:main

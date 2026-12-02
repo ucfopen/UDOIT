@@ -60,8 +60,8 @@ jobs:
         run: |
           cp .env.example .env
           docker compose -f docker-compose.nginx.yml build
-          docker compose -f docker-compose.nginx.yml run composer composer install --no-dev --no-interaction --no-progress --optimize-autoloader
-          docker compose -f docker-compose.nginx.yml run yarn bash -c 'cd /app && yarn install && yarn build'
+          docker compose -f docker-compose.nginx.yml run --rm php composer install --no-dev --no-interaction --no-progress --optimize-autoloader
+          docker compose -f docker-compose.nginx.yml run --rm --no-deps web sh -c 'yarn install && yarn build'
           docker build . -t udoit:latest -f build/nginx/Dockerfile.build
           docker tag udoit:latest ${{ env.REGISTRY }}/${{ steps.case.outputs.lowercase }}:${{ steps.slash.outputs.value }}-${{ matrix.arch }}
 
