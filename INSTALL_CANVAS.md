@@ -21,7 +21,7 @@ UDOIT requires an API developer key since all course data is gathered through th
    * Redirect URIs: <YOUR_UDOIT_BASE_URL>/authorize/check
    * Redirect URL (Legacy) : *SKIP*
    * Vendor Code : *SKIP*
-   * Icon URL: <YOUR_UDOIT_BASE_URL>/build/static/udoit_logo.svg
+   * Icon URL: <YOUR_UDOIT_BASE_URL>/build/static/udoit-logo.svg
    * Notes : *Optional*
      * These are only seen by other LMS admins
    * Client Credentials Audience: Canvas
