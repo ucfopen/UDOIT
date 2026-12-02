@@ -96,7 +96,7 @@ admin-panel-retrieve-data: clean-cache
 ## Insert institution row (MySQL)
 ## Reads variables from .ins.env
 ins-mysql:
-	docker exec -it udoit3-db mysql -u root -proot udoit3 \
+	docker exec -it udoit-db mysql -u root -proot udoit \
 		-e "INSERT INTO institution \
 			(title, lms_domain, lms_id, lms_account_id, created, status, vanity_url, metadata, api_client_id, api_client_secret) \
 			VALUES \
@@ -105,7 +105,7 @@ ins-mysql:
 ## Insert institution row (PostgreSQL)
 ## Reads variables from .ins.env
 ins-psql:
-	docker exec -it -e PGPASSWORD=root udoit3-db psql -U root -d udoit3 -w \
+	docker exec -it -e PGPASSWORD=root udoit-db psql -U root -d udoit -w \
 		-c "INSERT INTO institution \
 			(title, lms_domain, lms_id, lms_account_id, created, status, vanity_url, metadata, api_client_id, api_client_secret) \
 			VALUES \
