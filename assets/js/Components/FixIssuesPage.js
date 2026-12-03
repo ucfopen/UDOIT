@@ -886,6 +886,7 @@ export default function FixIssuesPage({
                     <UfixitWidget
                       t={t}
                       instanceInfo={instanceInfo}
+                      preferences={preferences}
                       UfixitForm={UfixitForm}
                       activeContentItem={activeContentItem}
                       activeOption={activeOption}

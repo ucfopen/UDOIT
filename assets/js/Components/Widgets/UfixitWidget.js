@@ -9,6 +9,7 @@ import { UFIXIT_OPTIONS } from '../../Services/Constants'
 export default function UfixitWidget({
   t,
   instanceInfo,
+  preferences,
   UfixitForm,
   activeContentItem,
   activeOption,
@@ -87,6 +88,7 @@ export default function UfixitWidget({
               <UfixitForm
                 t={t}
                 instanceInfo={instanceInfo}
+                preferences={preferences}
                 activeIssue={tempActiveIssue.issueData}
                 activeContentItem={activeContentItem}
                 addMessage={addMessage}
