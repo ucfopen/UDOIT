@@ -45,6 +45,7 @@ class IssuesController extends ApiController
 
             // Get updated issue
             $issueUpdate = \json_decode($request->getContent(), true);
+            $scanRuleId = $issueUpdate['scanRuleId'];
             $sourceHtml = $issueUpdate['sourceHtml'];
             $newHtml = $issueUpdate['newHtml'];
             $fullPageHtml = $issueUpdate['fullPageHtml'];
@@ -66,6 +67,7 @@ class IssuesController extends ApiController
                 throw new \Exception('form.error.same_html');
             }
 
+            $issue->setScanRuleId($scanRuleId);
             $issue->setPreviewHtml($sourceHtml);
             $issue->setNewHtml($newHtml);
             $issue->setHtml($xpath);
