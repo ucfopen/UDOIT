@@ -236,6 +236,7 @@
     margin: 5px 0px;
     font-size: 1rem;
     min-width: 18em;
+    text-align: left;
     
     #ufixit-alt-text-preview-icon {
       padding: 8px;
