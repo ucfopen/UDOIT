@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react'
 import RadioSelector from '../Widgets/RadioSelector'
 import { UFIXIT_OPTIONS } from '../../Services/Constants'
+import { TINYMCE_ES } from '../../../../translations/tinymce/es'
 import * as Html from '../../Services/Html'
 // The SensoryMisuseForm.css file is a copy of the tinyMCE oxide skin file, which does not consistently load at runtime, so we include it here
 // Failure to do so often results in the TinyMCE editor not display, especially the first time the component is rendered.
 import './SensoryMisuseForm.css'
 
 export default function SensoryMisuseForm({
-  t, 
+  t,
+  preferences,
   activeIssue,
   isDisabled,
   handleActiveIssue,
@@ -62,9 +64,10 @@ export default function SensoryMisuseForm({
       return
     }
 
-    let html = Html.getIssueHtml(activeIssue)
+    let html = Html.getIssueHtml(activeIssue);
     setEditorHtml(html);
     setFormErrors([]);
+    let defaultLanguage = preferences?.lang || 'en';
 
     const fixed = activeIssue.newHtml && activeIssue.status > 0;
     let startingOption = '';
@@ -79,6 +82,7 @@ export default function SensoryMisuseForm({
     tinymce.init({
       selector: '#sensory-misuse-textarea',
       license_key: "gpl",
+      language: defaultLanguage,
       height: 250,
       menubar: false,
       plugins: "code",
@@ -109,7 +113,8 @@ export default function SensoryMisuseForm({
           }
         })
       }
-    })
+    });
+    tinymce.addI18n("es", TINYMCE_ES);
 
     return () => {
       tinymce.remove();
