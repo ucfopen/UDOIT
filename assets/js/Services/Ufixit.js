@@ -461,6 +461,7 @@ export function disabilitiesFromRule(ruleId) {
       case 'dir_attribute_valid':
       case 'text_whitespace_valid':
         disabilities = [disabilityTypes.COGNITIVE, disabilityTypes.LANGUAGE, disabilityTypes.VISUAL]
+        break
       default:
         disabilities = []
         break
