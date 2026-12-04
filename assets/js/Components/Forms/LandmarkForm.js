@@ -94,7 +94,7 @@ export default function LandmarkForm({
       }
       let currentTag = Html.getTagName(element)?.toLowerCase();
       if (LANDMARK_TAGS.includes(currentTag)) {
-        Html.renameElement(element, "div");
+        element = Html.renameElement(element, "div");
       }
       Html.removeAttribute(element, "aria-label");
       Html.removeAttribute(element, "title");
