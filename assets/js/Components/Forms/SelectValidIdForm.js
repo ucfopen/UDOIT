@@ -44,7 +44,7 @@ export default function SelectValidIdForm ({
   const [idXpathMap, setIdXpathMap] = useState({}) // This will map each id to its each xpath AND the inner text {xpath, innerText}
 
   useEffect(() => {
-    if(!activeIssue){
+    if (!activeIssue) {
       return
     }
 

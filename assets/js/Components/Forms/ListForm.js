@@ -27,7 +27,7 @@ export default function ListForm({
   const [editorHtml, setEditorHtml] = useState('')
 
   useEffect(() => {
-    if(!activeIssue) {
+    if (!activeIssue) {
       return
     }
     
