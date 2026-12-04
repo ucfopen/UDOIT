@@ -309,7 +309,7 @@ export default function SelectValidIdForm ({
                     <div className='attribute-id-list'>
                       { attribute.idStorage.length == 0 ? (
                         <div
-                          className="instructions"
+                          className="instructions mb-0"
                           dangerouslySetInnerHTML={{__html: t("form.select_valid_id.no_ids", { attributeName: attribute.attribute })}} />
                       ) : (
                         <>
