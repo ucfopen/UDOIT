@@ -12,7 +12,7 @@ use App\Entity\UserSession;
 interface LmsInterface {
     public function getId();
     public function testApiConnection(User $user);
-    public function updateCourseContent(Course $course, User $user);
+    public function updateCourseContent(Course $course, User $user, $force = false, ?callable $progress = null);
     public function updateCourseData(Course $course, User $user);
     public function updateFileItem(Course $course, $file);
     public function updateContentItem(ContentItem $contentItem);

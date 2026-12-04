@@ -22,14 +22,25 @@ export default function ReportsPage({
 
   const [reports, setReports] = useState([])
   const [fetchedReports, setFetchedReports] = useState(false)
+  const [reportsError, setReportsError] = useState(false)
   const [issues, setIssues] = useState([])
   const [showTable, setShowTable] = useState(false)
 
   const getReportHistory = () => {
+    setReportsError(false)
+    setFetchedReports(false)
     api.getReportHistory()
-      .then((responseStr) => responseStr.json())
+      .then((responseStr) => {
+        if (!responseStr.ok) throw new Error('Failed to load report history')
+        return responseStr.json()
+      })
       .then((response) => {
+        if (response.errors?.length || !Array.isArray(response.data)) throw new Error('Invalid report history')
         setReports(response.data)
+        setFetchedReports(true)
+      })
+      .catch(() => {
+        setReportsError(true)
         setFetchedReports(true)
       })
   }
@@ -319,13 +330,19 @@ export default function ReportsPage({
           </div>
         </div>
       )}
-      { (fetchedReports && reports.length === 0) && (
+      {reportsError && (
+        <div role="alert">
+          <p>{t('scan.error.history')}</p>
+          <button className="btn-secondary" onClick={getReportHistory}>{t('scan.error.retry')}</button>
+        </div>
+      )}
+      { (fetchedReports && !reportsError && reports.length === 0) && (
         <div className="flex-row justify-content-center mt-3">
           <h2 className="mt-0 mb-0">{t('report.label.no_results')}</h2>
         </div>
       )}
 
-      { (fetchedReports && reports.length > 0) && (
+      { (fetchedReports && !reportsError && reports.length > 0) && (
         <>
           <p className="pageSubtitle">{t('report.subtitle')}</p>
           <div className="flex-column">
