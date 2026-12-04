@@ -20,11 +20,25 @@ export default function EmbeddedContentReviewForm({
     MARK_AS_REVIEWED: UFIXIT_OPTIONS.MARK_AS_REVIEWED
   };
 
+  const DATA_ATTRIBUTE = 'data-udoit-ecr';
+  
+  const DATA_OPTIONS = {
+    REVIEWED: 'reviewed',
+    ALTERNATIVE: 'alternative'
+  };
+
   const [hasReviewedKeyboard, setHasReviewedKeyboard] = useState(false);
   const [hasReviewedContrast, setHasReviewedContrast] = useState(false);
   const [hasReviewedCaptions, setHasReviewedCaptions] = useState(false);
 
   useEffect(() => {
+    if (!activeIssue) {
+      return
+    }
+    
+    const html = Html.getIssueHtml(activeIssue);
+    const element = Html.toElement(html);
+    const ecr = Html.getAttribute(element, DATA_ATTRIBUTE) || '';
 
     const fixed = activeIssue.newHtml && activeIssue.status > 0;
     
@@ -32,9 +46,15 @@ export default function EmbeddedContentReviewForm({
     let fullyReviewed = false;
 
     if (fixed) {
-      startingOption = FORM_OPTIONS.REVIEW_CONTENT;
-      fullyReviewed = true;
+      if (ecr === DATA_OPTIONS.REVIEWED) {
+        startingOption = FORM_OPTIONS.REVIEW_CONTENT;
+        fullyReviewed = true;
+      }
+      else if (ecr === DATA_OPTIONS.ALTERNATIVE) {
+        startingOption = FORM_OPTIONS.MARK_AS_REVIEWED;
+      }
     }
+    
     setHasReviewedKeyboard(fullyReviewed);
     setHasReviewedContrast(fullyReviewed);
     setHasReviewedCaptions(fullyReviewed);
@@ -49,11 +69,18 @@ export default function EmbeddedContentReviewForm({
 
   const updateHtmlContent = () => {
     let issue = activeIssue;
-    issue.newHtml = issue.initialHtml;
-    if (activeOption === FORM_OPTIONS.MARK_AS_REVIEWED ||
-      (activeOption === FORM_OPTIONS.REVIEW_CONTENT && hasReviewedCaptions && hasReviewedContrast && hasReviewedKeyboard)) {
-      issue.newHtml = Html.addClass(issue.newHtml, issue.ignoreClass);
+    const html = issue.initialHtml;
+    let element = Html.toElement(html);
+    
+    if (activeOption === FORM_OPTIONS.REVIEW_CONTENT && hasReviewedCaptions && hasReviewedContrast && hasReviewedKeyboard) {
+      Html.setAttribute(element, DATA_ATTRIBUTE, DATA_OPTIONS.REVIEWED);
+      Html.addClass(element, issue.ignoreClass);
     }
+    if (activeOption === FORM_OPTIONS.MARK_AS_REVIEWED) {
+      Html.setAttribute(element, DATA_ATTRIBUTE, DATA_OPTIONS.ALTERNATIVE);
+      Html.addClass(element, issue.ignoreClass);
+    }
+    issue.newHtml = Html.toString(element);
     handleActiveIssue(issue);
   };
 
