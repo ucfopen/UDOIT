@@ -322,3 +322,14 @@
   text-transform: uppercase;
   text-align: center;
 }
+.rescan-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.rescan-status {
+  font-size: 0.875rem;
+  text-align: right;
+}

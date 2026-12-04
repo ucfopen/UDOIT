@@ -2,8 +2,9 @@ import React, { useState, useEffect } from 'react'
 import ProgressCircle from './Widgets/ProgressCircle'
 import ContentAnnouncementIcon from './Icons/ContentAnnouncementIcon'
 import ContentPageIcon from './Icons/ContentPageIcon'
-import InfoIcon from './Icons/InfoIcon'
 import ProgressIcon from './Icons/ProgressIcon'
+import { scanProgressMessage } from './Widgets/ScanProgress'
+import InfoIcon from './Icons/InfoIcon'
 import RightArrowIcon from './Icons/RightArrowIcon'
 import SeverityIcon from './Icons/SeverityIcon'
 import SummaryIcon from './Icons/SummaryIcon'
@@ -19,6 +20,7 @@ export default function HomePage({
   hasNewReport,
   quickIssues,
   syncComplete,
+  scanProgress,
   handleFullCourseRescan
 }) {
 
@@ -135,25 +137,25 @@ export default function HomePage({
     <div className="flex-column flex-grow-1">
       <div className="pageTitleRow">
         <h1 id="pageTitle" className="pageTitle">{t('summary.title')}</h1>
-        { !syncComplete ? (
-          <button className="btn-small btn-icon-left" tabIndex="0" disabled>
-            <ProgressIcon className="icon-sm spinner" />
-            <div className="flex-column justify-content-center">
-              {t('welcome.label.scanning')}
-            </div>
-          </button>
-          ) : (
+        <div className="rescan-control">
             <button
               onClick={() => handleFullCourseRescan()}
               className="btn-small btn-icon-left btn-secondary"
+              disabled={!syncComplete}
               tabIndex="0">
-                <SummaryIcon className="icon-md" />
+                {syncComplete
+                  ? <SummaryIcon className="icon-md" />
+                  : <ProgressIcon className="icon-sm spinner" />}
                 <div className="flex-column justify-content-center">
-                  {t('settings.button.force_full_rescan')}
+                  {syncComplete ? t('settings.button.force_full_rescan') : t('welcome.label.scanning')}
                 </div>
               </button>
-          )
-        }
+            {!syncComplete && (
+              <div className="rescan-status" role="status" aria-live="polite">
+                {scanProgressMessage(t, scanProgress)}
+              </div>
+            )}
+        </div>
       </div>
       <p className="pageSubtitle">{t('summary.description')}</p>
 

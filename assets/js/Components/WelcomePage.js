@@ -4,6 +4,7 @@ import UDOITLogoDark from '../../mediaAssets/udoit-logo-inverse.svg'
 import UCFOpenLogo from '../../mediaAssets/ucfopen-logo.svg'
 import UCFOpenLogoDark from '../../mediaAssets/ucfopen-logo-inverse.svg'
 import CheckIcon from './Icons/CheckIcon'
+import ScanProgress from './Widgets/ScanProgress'
 import './WelcomePage.css'
 
 export default function WelcomePage({
@@ -11,6 +12,10 @@ export default function WelcomePage({
   instanceInfo,
   preferences,
   syncComplete,
+  scanState,
+  scanProgress,
+  retryScan,
+  hasNewReport,
   setWelcomeClosed
 }) {
   
@@ -33,13 +38,14 @@ export default function WelcomePage({
 
           <p>{t('welcome.description')}</p>
  
-          {!syncComplete && (
-            <div className="scanner-container w-100 flex-column justify-content-center gap-2">
-              <div className="status-text">{t('welcome.label.scanning')}</div>
-              <div className={`loader ${syncComplete ? 'complete' : ''}`} />
+          {scanState === 'loading' && <ScanProgress t={t} progress={scanProgress} />}
+          {scanState === 'error' && (
+            <div role="alert">
+              <p>{t('scan.error.failed')}</p>
+              <button className="btn-secondary" onClick={retryScan}>{t('scan.error.retry')}</button>
             </div>
           )}
-          {syncComplete && (
+          {scanState === 'success' && (
             <div className="scanner-container w-100 flex-row justify-content-center align-items-center gap-2">
               <CheckIcon className="icon-lg udoit-success" />
               <div className="status-text">{t('welcome.label.scan_complete')}</div>
@@ -49,7 +55,7 @@ export default function WelcomePage({
           <button
             className="btn-large btn-primary"
             tabIndex="0"
-            disabled={!syncComplete}
+            disabled={!syncComplete || !hasNewReport}
             onClick={() => setWelcomeClosed(syncComplete)}>
             {t('welcome.button.ready')}
           </button>

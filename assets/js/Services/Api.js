@@ -24,6 +24,7 @@ export default class Api {
         reviewFile: '/api/files/{file}/review',
         scanContent: '/api/sync/content/{contentItem}?report={getReport}',
         scanCourse: '/api/sync/{course}',
+        scanStatus: '/api/sync/status/{course}',
         scanLmsCourse: '/api/admin/sync/lms/{lmsCourseId}',
         setMediaTracks: '/api/media/{mediaId}/settracks',
         setReportData: '/api/reports/{report}/setdata',
@@ -400,6 +401,11 @@ export default class Api {
         "Content-Type": "application/json",
       },
     });
+  }
+
+  getScanStatus(courseId) {
+    const url = `${this.apiUrl}${this.endpoints.scanStatus}`.replace("{course}", courseId);
+    return fetch(url, { method: "GET", credentials: "include", cache: "no-store" });
   }
 
   scanLmsCourse(lmsCourseId) {
