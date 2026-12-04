@@ -24,7 +24,7 @@ export default function TableCaptionForm({
   const [textInputValue, setTextInputValue] = useState('')
 
   useEffect(() => {
-    if(!activeIssue){
+    if (!activeIssue) {
       return
     }
     

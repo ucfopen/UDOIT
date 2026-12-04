@@ -242,11 +242,15 @@ export default class Api {
     let url = `${this.apiUrl}${this.endpoints.saveIssue}`;
     url = url.replace("{issue}", issue.id);
 
+    // In some rare cases, the scanRuleId of an issue may change (like from element_tabbable_visible to a_text_purpose)
+    // during our filtering process in Report.js. Including the scanRuleId ensures that saved issue keep these changes.
+
     return this.fetchWithListeners(url, {
       method: "POST",
       cache: "no-cache",
       credentials: "include",
       body: JSON.stringify({
+        scanRuleId: issue.scanRuleId,
         sourceHtml: issue.sourceHtml,
         newHtml: issue.newHtml,
         fullPageHtml: fullPageHtml,
