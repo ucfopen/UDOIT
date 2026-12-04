@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { UFIXIT_OPTIONS } from '../../Services/Constants'
-import CheckIcon from '../Icons/CheckIcon'
 import DarkIcon from '../Icons/DarkIcon'
-import ErrorIcon from '../Icons/ErrorIcon'
+import SeverityIssueIcon from '../Icons/SeverityIssueIcon'
+import SeverityPotentialIcon from '../Icons/SeverityPotentialIcon'
+import FixedIcon from '../Icons/FixedIcon'
 import LightIcon from '../Icons/LightIcon'
 import MagicIcon from '../Icons/MagicIcon'
 import UndoIcon from '../Icons/UndoIcon'
@@ -306,7 +307,7 @@ export default function ContrastForm({
   const handleBackgroundChange = (idx, value) => {
     setAutoAdjustFeedbackKey(null)
     setCurrentBgColors(colors =>
-      colors.map((c, i) => i === idx ? Contrast.setLuminance(c, value) : c)
+      colors.map((c, i) => i === idx ? Contrast.setLuminance(c, (value * 0.01)) : c)
     )
   }
 
@@ -381,13 +382,13 @@ export default function ContrastForm({
   const visibleBgColors = showAllColors ? currentBgColors : currentBgColors.slice(0, maxColorsToShow);
 
   const advancedColorControls = (
-    <details className="contrast-advanced-options">
+    <details className="contrast-advanced-options mt-2">
       <summary>{t('form.contrast.label.advanced_options')}</summary>
       <div className="contrast-advanced-options-content">
         <div id="contrast-bgcolor-list" className="flex-column">
           <label id="text-label">{t('form.contrast.replace_text')}</label>
-          <div className="flex-row justify-content-between mt-1">
-            <div className="flex-column justify-content-center">
+          <div className="flex-row justify-content-between flex-wrap gap-1 mt-1">
+            <div className="flex-column justify-content-center flex-grow-1 flex-shrink-1">
               <input
                 id="textColorInput"
                 type="color"
@@ -398,7 +399,7 @@ export default function ContrastForm({
                 disabled={isDisabled}
               />
             </div>
-            <div className="flex-row align-items-center gap-1">
+            <div className="flex-row gap-1 align-items-center justify-content-end flex-grow-1 flex-shrink-1">
               <DarkIcon className="icon-md secondary" alt="" aria-hidden="true"/>
               <input
                 type="range"
@@ -429,13 +430,15 @@ export default function ContrastForm({
               Contrast.hslToHex(color), Contrast.hslToHex(textColor)
             )
             let isValid = ratio >= minRatio;
+            let isAAA = ratio >= minAAARatio;
 
             return (
-              <div key={idx} className="flex-row justify-content-between gradient-row">
-                <div className="flex-row align-items-center">
+              <div key={idx} className="contrast-background-row">
+                <div className="flex-row gap-1 align-items-center justify-content-start flex-grow-1 flex-shrink-1">
                   <input
                     id={`backgroundColorInput${idx}`}
                     type="color"
+                    tabIndex="0"
                     value={Contrast.hslToHex(color) || '#ffffff'}
                     onChange={e => updateBackgroundColor(idx, e.target.value)}
                     aria-label={
@@ -447,27 +450,38 @@ export default function ContrastForm({
                     disabled={isDisabled}
                   />
                   { currentBgColors.length > 1 && (
-                    isValid ? (
-                      <CheckIcon className="icon-md color-success ms-2" />
+                    isAAA? (
+                      <FixedIcon
+                        className="icon-md color-success"
+                        alt={t('form.contrast.label.ratio_excellent')}
+                        title={t('form.contrast.label.ratio_excellent')}
+                      />
+                    ) : isValid ? (
+                      <SeverityPotentialIcon
+                        className="icon-md udoit-potential-highlight"
+                        alt={t('form.contrast.label.ratio_sufficient')}
+                        title={t('form.contrast.label.ratio_sufficient')}
+                      />
                     ) : (
-                      <ErrorIcon className="icon-md udoit-issue-highlight ms-2" />
+                      <SeverityIssueIcon
+                        className="icon-md udoit-issue-highlight"
+                        alt={t('form.contrast.label.ratio_insufficient')}
+                        title={t('form.contrast.label.ratio_insufficient')}
+                      />
                     )
                   )}
                 </div>
-                <div className="flex-row align-items-center gap-1">
+                <div className="flex-row gap-1 align-items-center justify-content-end flex-grow-1 flex-shrink-1">
                   <DarkIcon className="icon-md secondary" alt="" aria-hidden="true"/>
                   <input
                     type="range"
                     id={`backgroundLumSlider${idx}`}
                     name={`backgroundLumSlider${idx}`}
                     min="0"
-                    max="1"
-                    step="0.025"
+                    max="100"
+                    step="2"
                     aria-label={t('form.contrast.replace_background') + ' ' + t('form.contrast.label.brightness')}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={((currentBgColors[idx]?.l || 0) * 100).toFixed(0) + '%'}
-                    value={currentBgColors[idx]?.l || 0}
+                    value={(currentBgColors[idx]?.l * 100) || 0}
                     onChange={(e) => {
                       handleBackgroundChange(idx, e.target.value)
                     }}
