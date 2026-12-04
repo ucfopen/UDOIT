@@ -28,7 +28,9 @@ export default function InteractiveRoleForm({
   const canMakeDisclosure = activeIssue && isDisclosure(getBaseElement())
 
   useEffect(() => {
-    if (!activeIssue) return
+    if (!activeIssue) {
+      return
+    }
 
     const element = getBaseElement()
     const fixed = activeIssue.newHtml && activeIssue.status > 0

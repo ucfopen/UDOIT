@@ -25,6 +25,10 @@ export default function LabelForm({
   const [usedLabels, setUsedLabels] = useState([]);
 
   useEffect(() => {
+    if (!activeIssue) {
+      return
+    }
+
     const html = Html.getIssueHtml(activeIssue);
     const element = Html.toElement(html);
     const initialText = Html.getAccessibleName(element);

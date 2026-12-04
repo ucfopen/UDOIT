@@ -54,7 +54,7 @@ export default function KeyboardTabbableForm({
   }
 
   useEffect(() => {
-    if(!activeIssue) {
+    if (!activeIssue) {
       return;
     }
 

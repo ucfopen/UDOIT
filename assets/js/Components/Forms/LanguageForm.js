@@ -50,7 +50,7 @@ export default function LanguageForm ({
   }
 
   useEffect(() => {
-    if(!activeIssue){
+    if (!activeIssue) {
       return
     }
 

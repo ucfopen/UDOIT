@@ -37,88 +37,89 @@ export default function TabbableInvisibleForm({
   const [linkUrl, setLinkUrl] = useState("");
 
   useEffect(() => {
-    if (activeIssue) {
-      const html = Html.getIssueHtml(activeIssue);
-      const element = Html.toElement(html);
+    if (!activeIssue) {
+      return
+    }
 
-      const tagName = Html.getTagName(element)?.toLowerCase();
+    const html = Html.getIssueHtml(activeIssue);
+    const element = Html.toElement(html);
 
-      let tempHasNonTextChildren = false;
-      let tempHasNestedImage = false;
-      let tempTextInputValue = "";
-      let tempImgAltValue = "";
-      let tempInsertBefore = false;
-      let tempHideText = false;
-      let tempLinkUrl = "";
+    const tagName = Html.getTagName(element)?.toLowerCase();
 
-      if (element.children.length > 0) {
-        tempHasNonTextChildren = true;
-        if (element.childNodes[0].nodeType === 3) {
-          tempInsertBefore = true;
-        }
+    let tempHasNonTextChildren = false;
+    let tempHasNestedImage = false;
+    let tempTextInputValue = "";
+    let tempImgAltValue = "";
+    let tempInsertBefore = false;
+    let tempHideText = false;
+    let tempLinkUrl = "";
 
-        // Does the element contain a nested image inside? If so, we can allow alt text instead of on-screen text.
-        for (const child of element?.children) {
-          let childTag = Html.getTagName(child)?.toLowerCase();
-          if (VALID_IMAGE_TAGS.includes(childTag)) {
-            tempHasNestedImage = true;
-            if (tempImgAltValue === "") {
-              tempImgAltValue = Html.getAccessibleName(child);
-            }
+    if (element.children.length > 0) {
+      tempHasNonTextChildren = true;
+      if (element.childNodes[0].nodeType === 3) {
+        tempInsertBefore = true;
+      }
+
+      // Does the element contain a nested image inside? If so, we can allow alt text instead of on-screen text.
+      for (const child of element?.children) {
+        let childTag = Html.getTagName(child)?.toLowerCase();
+        if (VALID_IMAGE_TAGS.includes(childTag)) {
+          tempHasNestedImage = true;
+          if (tempImgAltValue === "") {
+            tempImgAltValue = Html.getAccessibleName(child);
           }
         }
       }
+    }
 
-      // Does the element contain text?
-      const initialText = Html.getInnerText(element);
-      if (initialText) {
-        tempTextInputValue = initialText;
-      }
-      // Does the element have alt text (or aria-label, etc)?
-      else {
-        const accessibleName = Html.getAccessibleName(element);
-        if (accessibleName) {
-          tempTextInputValue = accessibleName;
-          if (tempHasNestedImage) {
-            tempHideText = true;
-          }
-        }
-        // If not, does it have a nested image with alt text?
-        else if (tempImgAltValue !== '') {
-          tempTextInputValue = tempImgAltValue;
+    // Does the element contain text?
+    const initialText = Html.getInnerText(element);
+    if (initialText) {
+      tempTextInputValue = initialText;
+    }
+    // Does the element have alt text (or aria-label, etc)?
+    else {
+      const accessibleName = Html.getAccessibleName(element);
+      if (accessibleName) {
+        tempTextInputValue = accessibleName;
+        if (tempHasNestedImage) {
           tempHideText = true;
         }
       }
-
-      // Does the element contain a link?
-      if (CAN_CONTAIN_HREF.includes(tagName)) {
-        const href = Html.getAttribute(element, "href");
-        tempLinkUrl = href || "";
+      // If not, does it have a nested image with alt text?
+      else if (tempImgAltValue !== '') {
+        tempTextInputValue = tempImgAltValue;
+        tempHideText = true;
       }
-
-      setHasNonTextChildren(tempHasNonTextChildren);
-      setTextInputValue(tempTextInputValue);
-      setHasNestedImage(tempHasNestedImage);
-      setInsertBefore(tempInsertBefore);
-      setHideText(tempHideText);
-      setLinkUrl(tempLinkUrl);
-
-      const fixed = activeIssue.status > 0;
-      const deleted = !activeIssue.newHtml;
-      let startingOption = '';
-
-      if (fixed) {
-        if (deleted) {
-          startingOption = FORM_OPTIONS.DELETE_ELEMENT;
-        }
-        else if (tempTextInputValue !== '') {
-          startingOption = FORM_OPTIONS.ADD_TEXT;
-        }
-      }
-
-      setActiveOption(startingOption);
-      
     }
+
+    // Does the element contain a link?
+    if (CAN_CONTAIN_HREF.includes(tagName)) {
+      const href = Html.getAttribute(element, "href");
+      tempLinkUrl = href || "";
+    }
+
+    setHasNonTextChildren(tempHasNonTextChildren);
+    setTextInputValue(tempTextInputValue);
+    setHasNestedImage(tempHasNestedImage);
+    setInsertBefore(tempInsertBefore);
+    setHideText(tempHideText);
+    setLinkUrl(tempLinkUrl);
+
+    const fixed = activeIssue.status > 0;
+    const deleted = !activeIssue.newHtml;
+    let startingOption = '';
+
+    if (fixed) {
+      if (deleted) {
+        startingOption = FORM_OPTIONS.DELETE_ELEMENT;
+      }
+      else if (tempTextInputValue !== '') {
+        startingOption = FORM_OPTIONS.ADD_TEXT;
+      }
+    }
+
+    setActiveOption(startingOption);
     setFormErrors([]);
   }, [activeIssue])
 

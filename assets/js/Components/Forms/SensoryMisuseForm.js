@@ -60,7 +60,7 @@ export default function SensoryMisuseForm({
 
   useEffect(() => {
     // if the issue changes, pull new html and set tinymce's html
-    if(!activeIssue) {
+    if (!activeIssue) {
       return
     }
 

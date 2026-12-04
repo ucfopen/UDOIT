@@ -33,7 +33,7 @@ export default function TableHeadersForm({
   const [tableText, setTableText] = useState('');
 
   useEffect(() => {
-    if(!activeIssue) {
+    if (!activeIssue) {
       return
     }
 
