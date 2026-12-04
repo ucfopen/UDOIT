@@ -3,6 +3,7 @@ package canvas
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -320,11 +321,15 @@ func buildCanvasHierarchy(
 	files []provider.File,
 ) ([]provider.HierarchyNode, []provider.ResourceMembership) {
 	contentExternalIDs := make(map[string]string, len(contents))
+	pageExternalIDs := make(map[string]string)
 	for _, content := range contents {
 		contentID, ok := stringifyCanvasID(content.ExternalData["content_id"])
 		contentType, typeOK := content.ExternalData["content_type"].(string)
 		if ok && typeOK {
 			contentExternalIDs[contentType+":"+contentID] = content.ExternalID
+		}
+		if typeOK && contentType == string(canvasContentTypePage) && strings.HasPrefix(content.ExternalID, "page:") {
+			pageExternalIDs[strings.TrimPrefix(content.ExternalID, "page:")] = content.ExternalID
 		}
 	}
 	fileExternalIDs := make(map[int64]string, len(files))
@@ -355,7 +360,8 @@ func buildCanvasHierarchy(
 			ExternalData: map[string]any{"module_id": module.ID},
 		})
 		for _, item := range module.Items {
-			resourceKind, resourceExternalID := canvasModuleItemResource(item, contentExternalIDs, fileExternalIDs)
+			resourceKind, resourceExternalID := canvasModuleItemResource(item, contentExternalIDs, pageExternalIDs, fileExternalIDs)
+			// Only include module placements that resolve to locally synchronized resources.
 			if resourceExternalID == "" {
 				continue
 			}
@@ -389,26 +395,41 @@ func buildCanvasHierarchy(
 func canvasModuleItemResource(
 	item CanvasModuleItemResponse,
 	contentExternalIDs map[string]string,
+	pageExternalIDs map[string]string,
 	fileExternalIDs map[int64]string,
 ) (string, string) {
-	if item.ContentID == 0 {
-		return "", ""
-	}
-	if item.Type == "File" {
+	slog.Info("canvasModuleItemResource called", "item", item)
+	typeName := strings.ToLower(strings.TrimSpace(item.Type))
+	if typeName == "file" {
+		if item.ContentID == 0 {
+			return "", ""
+		}
 		if externalID := fileExternalIDs[item.ContentID]; externalID != "" {
 			return "file", externalID
 		}
 		return "", ""
 	}
 	contentTypeByModuleType := map[string]string{
-		"Page":         string(canvasContentTypePage),
-		"Assignment":   string(canvasContentTypeAssignment),
-		"Discussion":   string(canvasContentTypeDiscussionTopic),
-		"Quiz":         string(canvasContentTypeQuiz),
-		"Announcement": string(canvasContentTypeAnnouncement),
+		"page":             string(canvasContentTypePage),
+		"wikipage":         string(canvasContentTypePage),
+		"assignment":       string(canvasContentTypeAssignment),
+		"discussion":       string(canvasContentTypeDiscussionTopic),
+		"discussiontopic":  string(canvasContentTypeDiscussionTopic),
+		"discussion_topic": string(canvasContentTypeDiscussionTopic),
+		"quiz":             string(canvasContentTypeQuiz),
+		"announcement":     string(canvasContentTypeAnnouncement),
 	}
-	contentType := contentTypeByModuleType[item.Type]
-	if contentType == "" {
+	contentType, supported := contentTypeByModuleType[typeName]
+	if !supported {
+		return "", ""
+	}
+	if contentType == string(canvasContentTypePage) {
+		if externalID := pageExternalIDs[item.PageURL]; item.PageURL != "" && externalID != "" {
+			return "content", externalID
+		}
+		return "", ""
+	}
+	if item.ContentID == 0 {
 		return "", ""
 	}
 	if externalID := contentExternalIDs[contentType+":"+strconv.FormatInt(item.ContentID, 10)]; externalID != "" {
@@ -721,6 +742,7 @@ type CanvasModuleItemResponse struct {
 	Indent                int64  `json:"indent"`
 	Type                  string `json:"type"`
 	ContentID             int64  `json:"content_id"`
+	PageURL               string `json:"page_url"`
 	CompletionRequirement *struct {
 		Type     string `json:"type"`
 		MinScore int64  `json:"min_score,omitempty"`
@@ -878,7 +900,10 @@ func (p *Canvas) getModules(ctx context.Context, userID int64, canvasCourseID st
 		return nil, err
 	}
 	for i := range modules {
-		if modules[i].Items != nil {
+		// Canvas may return an empty embedded items array even when the module
+		// contains items. Treat empty and omitted embedded items alike and query
+		// the module-items endpoint to obtain the authoritative placement list.
+		if len(modules[i].Items) > 0 {
 			continue
 		}
 		itemsPath := "/api/v1/courses/" + canvasCourseID + "/modules/" + strconv.FormatInt(modules[i].ID, 10) + "/items?per_page=100"

@@ -298,7 +298,7 @@ func TestScanCourseReturnsAllFilesAndTheirReferencesRegardlessOfReviewState(t *t
 		t.Fatalf("hierarchy nodes = %+v, want module:9", result.HierarchyNodes)
 	}
 	if len(result.ResourceMemberships) != 3 {
-		t.Fatalf("resource memberships = %+v, want all three placements including duplicate file placements", result.ResourceMemberships)
+		t.Fatalf("resource memberships = %+v, want three resolved placements including duplicate file placements", result.ResourceMemberships)
 	}
 	if result.ResourceMemberships[0].ResourceID != 11 || result.ResourceMemberships[1].ResourceID != 34 || result.ResourceMemberships[2].ResourceID != 34 {
 		t.Fatalf("membership local IDs = %+v, want content 11 and file IDs 34, 34", result.ResourceMemberships)

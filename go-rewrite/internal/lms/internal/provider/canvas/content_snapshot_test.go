@@ -189,7 +189,7 @@ func TestGetContentBuildsModuleHierarchyAndMultipleMemberships(t *testing.T) {
 			if r.URL.Query().Get("include[]") != "items" || r.URL.Query().Get("per_page") != "100" {
 				t.Errorf("unexpected module listing query: %s", r.URL.RawQuery)
 			}
-			_, _ = w.Write([]byte(`[{"id":9,"name":"Week 1","position":2,"items":[{"id":91,"module_id":9,"position":1,"title":"Welcome","type":"Page","content_id":7},{"id":92,"module_id":9,"position":2,"title":"Guide","type":"File","content_id":34,"completion_requirement":{"type":"must_view"}},{"id":93,"module_id":9,"position":3,"title":"Second guide link","type":"File","content_id":34}]}]`))
+			_, _ = w.Write([]byte(`[{"id":9,"name":"Week 1","position":2,"items":[{"id":91,"module_id":9,"position":1,"title":"Welcome","type":"Page","content_id":999,"page_url":"welcome"},{"id":92,"module_id":9,"position":2,"title":"Guide","type":"File","content_id":34,"completion_requirement":{"type":"must_view"}},{"id":93,"module_id":9,"position":3,"title":"Second guide link","type":"File","content_id":34},{"id":94,"module_id":9,"position":4,"title":"External reading","type":"ExternalUrl","external_url":"https://example.test/reading"},{"id":95,"module_id":9,"position":5,"title":"Week divider","type":"SubHeader"}]}]`))
 		case "/api/v1/courses/42/assignments", "/api/v1/courses/42/discussion_topics", "/api/v1/courses/42/quizzes":
 			_, _ = w.Write([]byte(`[]`))
 		case "/api/v1/courses/42":
@@ -216,7 +216,7 @@ func TestGetContentBuildsModuleHierarchyAndMultipleMemberships(t *testing.T) {
 		t.Fatalf("module node = %+v, want module:9 titled Week 1 at position 2", module)
 	}
 	if len(result.ResourceMemberships) != 3 {
-		t.Fatalf("resource memberships = %+v, want page placement and two file placements", result.ResourceMemberships)
+		t.Fatalf("resource memberships = %+v, want only three resolved resource placements", result.ResourceMemberships)
 	}
 	wantIDs := []string{"page:welcome", "file:34", "file:34"}
 	for i, membership := range result.ResourceMemberships {
@@ -232,15 +232,39 @@ func TestGetContentBuildsModuleHierarchyAndMultipleMemberships(t *testing.T) {
 	}
 }
 
+func TestCanvasModuleItemResourceMatchesTypeCaseInsensitively(t *testing.T) {
+	tests := []struct {
+		name         string
+		typeName     string
+		wantKind     string
+		wantExternal string
+	}{
+		{name: "page title case", typeName: "Page", wantKind: "content", wantExternal: "page:welcome"},
+		{name: "page lower case", typeName: "page", wantKind: "content", wantExternal: "page:welcome"},
+		{name: "wiki page alias", typeName: "WikiPage", wantKind: "content", wantExternal: "page:welcome"},
+		{name: "discussion topic", typeName: "DiscussionTopic", wantKind: "content", wantExternal: "discussion_topic:5"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			kind, externalID := canvasModuleItemResource(CanvasModuleItemResponse{Type: test.typeName, ContentID: 7, PageURL: "welcome"}, map[string]string{
+				"page:7": "page:welcome", "discussion_topic:7": "discussion_topic:5",
+			}, map[string]string{"welcome": "page:welcome"}, nil)
+			if kind != test.wantKind || externalID != test.wantExternal {
+				t.Fatalf("resource = (%q, %q), want (%q, %q)", kind, externalID, test.wantKind, test.wantExternal)
+			}
+		})
+	}
+}
+
 func TestGetContentFetchesModuleItemsWhenNotEmbedded(t *testing.T) {
 	itemRequests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v1/courses/42/modules":
-			_, _ = w.Write([]byte(`[{"id":9,"name":"Week 1","position":1}]`))
+			_, _ = w.Write([]byte(`[{"id":9,"name":"Week 1","position":1,"items":[]}]`))
 		case "/api/v1/courses/42/modules/9/items":
 			itemRequests++
-			_, _ = w.Write([]byte(`[{"id":91,"module_id":9,"position":1,"title":"Welcome","type":"Page","content_id":7}]`))
+			_, _ = w.Write([]byte(`[{"id":91,"module_id":9,"position":1,"title":"Welcome","type":"Page","content_id":999,"page_url":"welcome"}]`))
 		case "/api/v1/courses/42/pages":
 			_, _ = w.Write([]byte(`[{"page_id":7,"url":"welcome","updated_at":"2026-10-23T12:00:00Z","body":"<p>body</p>"}]`))
 		case "/api/v1/courses/42/assignments", "/api/v1/courses/42/discussion_topics", "/api/v1/courses/42/quizzes", "/api/v1/courses/42/files":
