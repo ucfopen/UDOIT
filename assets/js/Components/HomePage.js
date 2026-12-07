@@ -138,20 +138,21 @@ export default function HomePage({
       <div className="pageTitleRow">
         <h1 id="pageTitle" className="pageTitle">{t('summary.title')}</h1>
         <div className="rescan-control">
+          {syncComplete && (
             <button
               onClick={() => handleFullCourseRescan()}
               className="btn-small btn-icon-left btn-secondary"
               disabled={!syncComplete}
               tabIndex="0">
-                {syncComplete
-                  ? <SummaryIcon className="icon-md" />
-                  : <ProgressIcon className="icon-sm spinner" />}
-                <div className="flex-column justify-content-center">
-                  {syncComplete ? t('settings.button.force_full_rescan') : t('welcome.label.scanning')}
-                </div>
-              </button>
+              <SummaryIcon className="icon-md" />
+              <div className="flex-column justify-content-center">
+                {t('settings.button.force_full_rescan')}
+              </div>
+            </button>
+          )}
             {!syncComplete && (
-              <div className="rescan-status" role="status" aria-live="polite">
+              <div className="flex-row justify-content-end align-items-center subtext gap-1" role="status" aria-live="polite">
+                <ProgressIcon className="icon-md udoit-info spinner" alt="" aria-hidden="true"/>
                 {scanProgressMessage(t, scanProgress)}
               </div>
             )}

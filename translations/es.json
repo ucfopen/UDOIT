@@ -12,7 +12,7 @@
   "scan.progress.fetch_quiz": "Obteniendo examenes...",
   "scan.progress.items": "Analizando contenido: {completed} de {total} elementos",
   "scan.progress.reporting": "Preparando el reporte...",
-  "scan.progress.long_course": "Los cursos grandes pueden tardar varios minutos. Mantenga esta página abierta.",
+  "scan.progress.long_course": "Analizar los cursos grandes pueden tardar varios minutos. Mantenga esta página abierta.",
   "scan.error.failed": "No se pudo completar el análisis del curso. Inténtelo de nuevo.",
   "scan.error.previous_report": "El último análisis falló. El reporte anterior puede estar desactualizado.",
   "scan.error.retry": "Intentar de nuevo",

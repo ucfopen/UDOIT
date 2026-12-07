@@ -12,7 +12,7 @@
   "scan.progress.fetch_quiz": "Fetching quizzes…",
   "scan.progress.items": "Scanning content: {completed} of {total} items",
   "scan.progress.reporting": "Preparing the report…",
-  "scan.progress.long_course": "Large courses may take several minutes. Please keep this page open.",
+  "scan.progress.long_course": "Scanning large courses may take several minutes. Please keep this page open.",
   "scan.error.failed": "The course scan could not be completed. Please try again.",
   "scan.error.previous_report": "The latest scan failed. The previous report may be out of date.",
   "scan.error.retry": "Try again",
