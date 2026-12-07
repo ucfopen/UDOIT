@@ -6,7 +6,6 @@ on:
       - main
       - dev
       - 'stable/*'
-      - main-clone
 
 env:
   REGISTRY: ghcr.io
@@ -28,7 +27,7 @@ jobs:
           - runner: ubuntu-26.04-arm
             arch: arm64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Log in to the Container registry
         uses: docker/login-action@f054a8b539a109f9f41c372932f1ae047eff08c9
