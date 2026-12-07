@@ -10,7 +10,7 @@ import SummaryIcon from './Icons/SummaryIcon'
 import CheckIcon from './Icons/CheckIcon'
 import * as Html from '../Services/Html'
 import './HomePage.css'
-import { ISSUE_FILTER, ISSUE_STATE } from '../Services/Constants'
+import { ISSUE_FILTER } from '../Services/Constants'
 
 export default function HomePage({
   t,
@@ -18,7 +18,6 @@ export default function HomePage({
   report,
   hasNewReport,
   quickIssues,
-  sessionIssues,
   syncComplete,
   handleFullCourseRescan
 }) {
@@ -135,7 +134,7 @@ export default function HomePage({
   return (
     <div className="flex-column flex-grow-1">
       <div className="pageTitleRow">
-        <h1 className="pageTitle">{t('summary.title')}</h1>
+        <h1 id="pageTitle" className="pageTitle">{t('summary.title')}</h1>
         { !syncComplete ? (
           <button className="btn-small btn-icon-left" tabIndex="0" disabled>
             <ProgressIcon className="icon-sm spinner" />
@@ -238,7 +237,7 @@ export default function HomePage({
           <h2 className="mt-0 mb-4">Help & Feedback</h2>
           <div className="flex-row mb-3">
             <InfoIcon className="icon-md me-2 link-color align-self-center" aria-hidden="true" />
-            <a href='https://ucf.service-now.com/ucfit?id=kb_article_view&sys_kb_id=408fe7021bb162102fc664a2604bcb3e&table=kb_knowledge&searchTerm=Udoit' target='_blank' rel='noopener noreferrer' className='align-self-center'>Learn About UDOIT</a>
+            <a href='https://ucfopen.github.io/udoit.info/' target='_blank' rel='noopener noreferrer' className='align-self-center'>Learn About UDOIT</a>
           </div>
           <div className="flex-row mb-3">
             <ContentAnnouncementIcon className="icon-md me-2 link-color align-self-center" aria-hidden="true" />

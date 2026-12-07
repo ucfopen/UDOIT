@@ -16,10 +16,13 @@ use App\Services\SessionService;
 use App\Services\UtilityService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Console\Output\ConsoleOutput;
 
 class CanvasLms implements LmsInterface
 {
+    private array $contentItemList = [];
+
     /** @var ContentItemRepository $contentItemRepo */
     private $contentItemRepo;
 
@@ -45,6 +48,7 @@ class CanvasLms implements LmsInterface
         UtilityService $util,
         Security $security,
         SessionService $sessionService,
+        #[Autowire('%app.version%')] private readonly string $version
     ) {
         $this->contentItemRepo = $contentItemRepo;
         $this->fileItemRepo = $fileItemRepo;
@@ -52,7 +56,6 @@ class CanvasLms implements LmsInterface
         $this->util = $util;
         $this->security = $security;
         $this->sessionService = $sessionService;
-        $this->contentItemList = [];
     }
 
     public function getId()
@@ -132,10 +135,7 @@ class CanvasLms implements LmsInterface
             return $api_status;
         } else {
             $url = 'users/self';
-            $apiDomain = $this->getApiDomain($user);
-            $apiToken = $this->getApiToken($user);
-
-            $canvasApi = new CanvasApi($apiDomain, $apiToken);
+            $canvasApi = $this->getCanvasApi($user);
             $response = $canvasApi->apiGet($url);
 
             $statusCode = $response->getStatusCode();
@@ -186,6 +186,43 @@ class CanvasLms implements LmsInterface
         $childContentItems = [];
 
         if (!$force && $contentItem) {
+            if ($contentType === 'quiz') {
+                
+                    // get version number and associated question IDs from metadata
+                    $metadata = json_decode($contentItem->getMetadata() ?? '{}', true);
+                    $contentVersionNumber = $metadata['quizVersion'] ?? null;
+                    $lmsVersionNumber = $lmsContent['version_number'] ?? null;
+                    $questionIDs = $metadata['questionIDs'] ?? null;
+
+                    if ($contentVersionNumber !== null 
+                        && $contentVersionNumber === $lmsVersionNumber 
+                        && $lmsContent['status'] === true
+                        && is_array($questionIDs)) {
+
+                            $quizQuestions = $questionIDs === [] ? [] : $this->contentItemRepo->findBy(
+                                [
+                                    'course' => $course,
+                                    'contentType' => 'quiz_question',
+                                    'lmsContentId' => $questionIDs,
+                                ]
+                            );
+
+                            $foundIDs = [];
+
+                            foreach ($quizQuestions as $question) {
+                                $foundIDs[] = $question->getLmsContentId();
+                            }
+
+                            if (empty(array_diff($questionIDs, $foundIDs))) {
+                                foreach ($quizQuestions as $question) {
+                                    $question->setActive(true);
+                                }
+                                $contentItem->setActive(true);
+                                return;
+                            }         
+                    }
+            }
+
             $contentItemUpdated = $contentItem->getUpdated();
             $lmsUpdated = new \DateTime($lmsContent['updated'], UtilityService::$timezone);
             if ($contentItemUpdated == $lmsUpdated) {
@@ -237,19 +274,27 @@ class CanvasLms implements LmsInterface
             $url = $this->getCourseContentItemUrls($course->getLmsCourseId(), $contentType, $lmsContent['id']);
             $quizResponse = $canvasApi->apiGet($url);
             $quizQuestions = $quizResponse->getContent();
-
             foreach ($quizQuestions as $question) {
                 $this->saveOrUpdateContentItem($canvasApi, $course, 'quiz_question', $question, $force, $lmsContent['id']);
             }
+
+            $metadata = json_decode($contentItem->getMetadata() ?? '{}', true);
+
+            if (!is_array($metadata)) {
+                $metadata = [];
+            }
+
+            $questionIDs = array_column($quizQuestions, 'id');
+
+            $metadata['quizVersion'] = $lmsContent['version_number'] ?? null;
+            $metadata['questionIDs'] = $questionIDs;
+            $contentItem->setMetadata(json_encode($metadata, JSON_THROW_ON_ERROR));
         }
     }
 
     public function listAccountCourses(User $actingUser, int|string $rootAccountId, array $subAccountIds, ?int $termId = null, int $perPage = 100): array
     {
-        $apiDomain = $this->getApiDomain($actingUser);
-        $apiToken  = $this->getApiToken($actingUser);
-
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($actingUser);
 
         // Build base parameters
         $params = [
@@ -296,9 +341,7 @@ class CanvasLms implements LmsInterface
 
     public function getCourseTeachers(User $actingUser, int|string $lmsCourseId): array
     {
-        $apiDomain = $this->getApiDomain($actingUser);
-        $apiToken  = $this->getApiToken($actingUser);
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($user);
 
         // Primary: Enrollments with user object included
         $url = "courses/{$lmsCourseId}/enrollments?type[]=TeacherEnrollment&state[]=active&include[]=user";
@@ -338,10 +381,7 @@ class CanvasLms implements LmsInterface
     public function updateCourseData(Course $course, User $user)
     {
         $url = "courses/{$course->getLmsCourseId()}?include[]=term";
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($user);
         $response = $canvasApi->apiGet($url);
 
         if (!$response) {
@@ -370,10 +410,7 @@ class CanvasLms implements LmsInterface
         $this->contentItemList = [];
         $courseId = $course->getLmsCourseId();
         $urls = $this->getCourseContentUrls($courseId);
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($user);
         $scanFails = 0;
 
         foreach ($urls as $contentType => $url) {
@@ -422,10 +459,7 @@ class CanvasLms implements LmsInterface
     {
         $sections = [];
         $lmsCourseId = $course->getLmsCourseId();
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($user);
         $urls = $this->getCourseContentUrls($lmsCourseId);
 
         $sectionUrl = $urls['module'];
@@ -451,7 +485,7 @@ class CanvasLms implements LmsInterface
                     }
                 } else {
                     $itemUrl = $sectionUrl . '/' . $content['id'] . '/items';
-                    $itemApi = new CanvasApi($apiDomain, $apiToken);
+                    $itemApi = $this->getCanvasApi($user);
                     $itemResponse = $itemApi->apiGet($itemUrl);
 
                     if ($itemResponse->getErrors()) {
@@ -511,10 +545,7 @@ class CanvasLms implements LmsInterface
 
     public function batchDeleteContent($paths) {
         $user = $this->security->getUser();
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($user);
 
         return $canvasApi->apiDeleteBatch($paths);
 
@@ -523,12 +554,10 @@ class CanvasLms implements LmsInterface
     public function updateContentItem(ContentItem $contentItem)
     {
         $user = $this->security->getUser();
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
         $url = $this->getContentTypeUrl($contentItem);
         $contentType = $contentItem->getContentType();
 
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($user);
 
         $response = $canvasApi->apiGet($url);
 
@@ -560,10 +589,8 @@ class CanvasLms implements LmsInterface
     public function postContentItem(ContentItem $contentItem)
     {
         $user = $this->security->getUser();
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
         $url = $this->getContentTypeUrl($contentItem);
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($user);
         $options = $this->createLmsPostOptions($contentItem);
 
         if ('file' === $contentItem->getContentType()) {
@@ -599,9 +626,7 @@ class CanvasLms implements LmsInterface
     {
         $output = new ConsoleOutput();
         $user = $this->security->getUser();
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($user);
 
         $paths = [];
         $options = [];
@@ -672,9 +697,7 @@ class CanvasLms implements LmsInterface
     {
         $output = new ConsoleOutput();
         $user = $this->security->getUser();
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($user);
         $url = "courses/{$file->getCourse()->getLmsCourseId()}/files/{$file->getLmsFileId()}";
         $filepath = $this->util->getTempPath() . '/file.' . $file->getId();
         $options = [
@@ -692,9 +715,7 @@ class CanvasLms implements LmsInterface
     {
         $output = new ConsoleOutput();
         $user = $this->security->getUser();
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($user);
 
         $deleteUrl = 'files/' . $file->getLmsFileId();
         $deleteResponse = $canvasApi->apiDelete($deleteUrl);
@@ -707,6 +728,32 @@ class CanvasLms implements LmsInterface
         $domain = $this->getApiDomain($user);
 
         return "https://{$domain}/courses/{$course->getLmsCourseId()}";
+    }
+
+    public function getMediaTracks($mediaId, User $user) {
+        $canvasApi = $this->getCanvasApi($user);
+
+        $url = "media_objects/{$mediaId}/media_tracks?include[]=content";
+        $response = $canvasApi->apiGet($url);
+        $content = $response->getContent();
+
+        return $content;
+    }
+
+    public function setMediaTracks($mediaId, $tracks, User $user) {
+        $output = new ConsoleOutput();
+        $output->writeln("Tracks: " . json_encode($tracks));
+        $canvasApi = $this->getCanvasApi($user);
+
+        $options = [
+            'body' => json_encode($tracks),
+            'headers' => ['Content-Type' => 'application/json']
+        ];
+        $url = "media_objects/{$mediaId}/media_tracks?include[]=content";
+        $response = $canvasApi->apiPut($url, $options);
+        $content = $response->getContent();
+
+        return $content;
     }
 
     /**
@@ -757,10 +804,7 @@ class CanvasLms implements LmsInterface
 
         if (empty($terms)) {
             $url = "accounts/self/terms";
-            $apiDomain = $this->getApiDomain($user);
-            $apiToken = $this->getApiToken($user);
-
-            $canvasApi = new CanvasApi($apiDomain, $apiToken);
+            $canvasApi = $this->getCanvasApi($user);
             $response = $canvasApi->apiGet($url);
 
             if (!$response || !empty($response->getErrors())) {
@@ -804,10 +848,7 @@ class CanvasLms implements LmsInterface
     protected function getAccountInfo(User $user, $accountId)
     {
         $url = "accounts/{$accountId}";
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($user);
         $response = $canvasApi->apiGet($url);
 
         if (!$response || !empty($response->getErrors())) {
@@ -823,10 +864,7 @@ class CanvasLms implements LmsInterface
     protected function getSubAccounts(User $user, $accountId)
     {
         $url = "accounts/{$accountId}/sub_accounts?recursive=true";
-        $apiDomain = $this->getApiDomain($user);
-        $apiToken = $this->getApiToken($user);
-
-        $canvasApi = new CanvasApi($apiDomain, $apiToken);
+        $canvasApi = $this->getCanvasApi($user);
         $response = $canvasApi->apiGet($url);
 
         if (!$response || !empty($response->getErrors())) {
@@ -1045,6 +1083,7 @@ class CanvasLms implements LmsInterface
                 $out['id'] = $lmsContent['id'];
                 $out['title'] = $lmsContent['title'];
                 $out['updated'] = 'now';
+                $out['version_number'] = $lmsContent['version_number'];
                 $out['body'] = $lmsContent['description'];
                 $out['status'] = $lmsContent['published'];
                 $out['url'] = "{$baseUrl}/quizzes/{$lmsContent['id']}";
@@ -1095,7 +1134,11 @@ class CanvasLms implements LmsInterface
             // Accounts
             'url:GET|/api/v1/accounts',
             'url:GET|/api/v1/accounts/:id',
+            'url:GET|/api/v1/accounts/:account_id/courses',
             'url:GET|/api/v1/accounts/:account_id/sub_accounts',
+
+            // Announcements
+            'url:GET|/api/v1/announcements',
 
             // Assignments
             'url:GET|/api/v1/courses/:course_id/assignments',
@@ -1105,8 +1148,9 @@ class CanvasLms implements LmsInterface
             // Courses
             'url:GET|/api/v1/courses/:id',
             'url:PUT|/api/v1/courses/:id',
+            'url:GET|/api/v1/courses/:course_id/users',
             'url:POST|/api/v1/courses/:course_id/files',
-            'url:GET|/api/v1/accounts/:account_id/courses',
+
             // Discussion Topics
             'url:GET|/api/v1/courses/:course_id/discussion_topics',
             'url:GET|/api/v1/courses/:course_id/discussion_topics/:topic_id',
@@ -1114,10 +1158,17 @@ class CanvasLms implements LmsInterface
 
             // Enrollment Terms
             'url:GET|/api/v1/accounts/:account_id/terms',
+            
+            // Enrollments
+            'url:GET|/api/v1/courses/:course_id/enrollments',
 
             // Files
             'url:GET|/api/v1/courses/:course_id/files',
             'url:GET|/api/v1/courses/:course_id/files/:id',
+
+            // Media Objects
+            'url:GET|/api/v1/media_objects/:media_object_id/media_tracks',
+            'url:PUT|/api/v1/media_objects/:media_object_id/media_tracks',
 
             // Modules
             'url:GET|/api/v1/courses/:course_id/modules',
@@ -1144,9 +1195,6 @@ class CanvasLms implements LmsInterface
 
             // Users
             'url:GET|/api/v1/users/:id',
-
-            'url:GET|/api/v1/courses/:course_id/enrollments',
-            'url:GET|/api/v1/courses/:course_id/users',
         ];
 
         return implode(' ', $scopes);
@@ -1159,13 +1207,16 @@ class CanvasLms implements LmsInterface
         return $institution->getLmsDomain();
     }
 
-    protected function getApiToken(User $user)
-    {
-        return $user->getApiKey();
-    }
-
     protected function sortSubAccounts($a, $b)
     {
         return ($a['id'] > $b['id']) ? 1 : -1;
+    }
+
+    protected function getCanvasApi(User $user) {
+        $apiDomain = $user->getInstitution()->getLmsDomain();
+        $apiToken = $user->getApiKey();
+
+        $canvasApi = new CanvasApi($apiDomain, $apiToken, $this->version);
+        return $canvasApi;
     }
 }

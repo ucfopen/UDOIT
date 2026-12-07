@@ -1,6 +1,6 @@
-import React, { useState, useEffect, use } from 'react'
+import React, { useState, useEffect } from 'react'
 import { FORM_CLASSIFICATIONS, formNameFromRule, formNames } from '../../Services/Ufixit'
-import { UFIXIT_OPTIONS } from '../../Services/Constants'
+import { VALID_IMAGE_TAGS, UFIXIT_OPTIONS } from '../../Services/Constants'
 import InfoIcon from '../Icons/InfoIcon'
 import * as Html from '../../Services/Html'
 import './FixIssuesContentPreview.css'
@@ -11,7 +11,6 @@ export default function HtmlPreview({
   activeContentItem,
   activeIssue,
   activeOption,
-  isErrorFoundInContent,
   setIsErrorFoundInContent,
   clickedInfo,
   setClickedInfo,
@@ -56,7 +55,13 @@ export default function HtmlPreview({
       return doc
     }
 
-    if(FORM_CLASSIFICATIONS.CLICKABLE_RELATED.includes(formNameFromRule(activeIssue.scanRuleId)) && activeOption === UFIXIT_OPTIONS.SELECT_ELEMENT){
+    const formName = formNameFromRule(activeIssue.scanRuleId);
+
+    if (activeOption === UFIXIT_OPTIONS.DELETE_ELEMENT || activeIssue.issueData.newHtml === '') {
+      return doc;
+    }
+
+    if(FORM_CLASSIFICATIONS.CLICKABLE_RELATED.includes(formName) && activeOption === UFIXIT_OPTIONS.SELECT_ELEMENT){
       const allElements = doc.querySelectorAll('*')
       allElements.forEach((el) => {
         if (el.id?.includes('ufixit-alt-text-preview')) {
@@ -70,7 +75,7 @@ export default function HtmlPreview({
       })
     }
 
-    if (FORM_CLASSIFICATIONS.VALID_ID_RELATED.includes(formNameFromRule(activeIssue.scanRuleId)) && activeOption === UFIXIT_OPTIONS.SELECT_ELEMENT) {
+    if (FORM_CLASSIFICATIONS.VALID_ID_RELATED.includes(formName) && activeOption === UFIXIT_OPTIONS.SELECT_ELEMENT) {
       doc.querySelectorAll('.ufixit-temp-selected').forEach((el) => {
         el.classList.remove('ufixit-temp-selected')
       })
@@ -96,9 +101,21 @@ export default function HtmlPreview({
     }
 
     // If the issue edits the alt text, we need to show the auto-updating alt text preview
-    if (FORM_CLASSIFICATIONS.ALT_TEXT_RELATED.includes(formNameFromRule(activeIssue.scanRuleId)) && errorElement) {
+    if (FORM_CLASSIFICATIONS.ALT_TEXT_RELATED.includes(formName) && errorElement) {
       let altText = Html.getAccessibleName(errorElement, doc)
       altText = Html.sanitizeString(altText)
+
+      // In the element_tabbable_visible form, it is possible to have alt text in a nested image.
+      if (!altText && (formName === formNames.TABBABLE_INVISIBLE || formName === formNames.ANCHOR_TEXT)) {
+        for (const child of errorElement.children) {
+          let childTag = Html.getTagName(child)?.toLowerCase();
+          if (VALID_IMAGE_TAGS.includes(childTag)) {
+            if (altText === "") {
+              altText = Html.getAccessibleName(child);
+            }
+          }
+        }
+      }
       
       // If there is alt text to show...
       if (altText && altText.trim() !== '') {
@@ -147,7 +164,7 @@ export default function HtmlPreview({
       }
     }
 
-    if (FORM_CLASSIFICATIONS.HEADINGS_RELATED.includes(formNameFromRule(activeIssue.scanRuleId))) {
+    if (FORM_CLASSIFICATIONS.HEADINGS_RELATED.includes(formName)) {
       const headingTags = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']
 
       if (errorElement && headingTags.includes(errorElement.tagName.toLowerCase())) {
@@ -162,6 +179,33 @@ export default function HtmlPreview({
         headingElement.classList.add('ufixit-heading-highlight')
         headingElement.setAttribute('ufixit-heading-type', headingType)
       })
+    }
+
+    if (FORM_CLASSIFICATIONS.SENSORY_RELATED.includes(formName)) {
+      let innerHTML = errorElement.innerHTML;
+      if (Array.isArray(previewData)) {
+        previewData.forEach((sensoryWord) => {
+          const regex = new RegExp(`\\b${sensoryWord}+(?![^<>]*>)\\b`, 'gi');
+          innerHTML =  innerHTML.replace(regex, `<mark class="ufixit-mark" data-mark-start="${t('form.sensory_misuse.mark.start')}" data-mark-end="${t('form.sensory_misuse.mark.end')}">\$&</mark>`);
+        })
+      }
+      errorElement.innerHTML = innerHTML
+    }
+
+    if (FORM_CLASSIFICATIONS.MULTI_PART_RELATED.includes(formName)) {
+      if (Array.isArray(previewData)) {
+        previewData.forEach(childData => {
+          if (childData.xpath) {
+            let errorChild = Html.findElementWithXpath(errorElement, childData.xpath, true);
+            if (errorChild) {
+              Html.addClass(errorChild, "ufixit-aria-child-valid");
+              if (previewData.length > 1) {
+                Html.setAttribute(errorChild, "ufixit-error-number", childData.number);
+              }
+            }
+          }
+        });
+      }
     }
 
     return doc
@@ -225,7 +269,7 @@ export default function HtmlPreview({
       else {
         errorElement = Html.findElementWithIssue(doc, activeIssue?.issueData)
         if(!errorElement) {
-          if(activeOption !== UFIXIT_OPTIONS.DELETE_ELEMENT) {
+          if(activeOption !== UFIXIT_OPTIONS.DELETE_ELEMENT && activeIssue?.issueData?.newHtml !== "") {
             setShowMessage(true)
             setIsErrorFoundInContent(false)
           }
@@ -241,22 +285,26 @@ export default function HtmlPreview({
         }
       }
     }
-
+    else if (activeOption === UFIXIT_OPTIONS.DELETE_ELEMENT && activeIssue?.issueData?.newHtml === '') {
+      setShowMessage(false)
+      setIsErrorFoundInContent(false)
+    }
     else {
       // Original single-issue logic
       let xpath = activeIssue?.issueData?.newXpath || activeIssue?.issueData?.xpath || ''
       errorElement = Html.findElementWithXpath(doc, xpath)
-      let editedElement = Html.getIssueHtml(activeIssue?.issueData)
     
-      if(!errorElement && activeOption !== UFIXIT_OPTIONS.DELETE_ELEMENT) {
-        setShowMessage(true)
-        setIsErrorFoundInContent(false)
+      if(!errorElement) {
+        if ( activeIssue?.issueData?.status > 0
+            || (activeOption !== UFIXIT_OPTIONS.DELETE_ELEMENT
+                && activeIssue?.issueData?.newHtml !== "")) {
+          setShowMessage(true)
+          setIsErrorFoundInContent(false)
+        }
       }
       else {
-        if(activeOption === UFIXIT_OPTIONS.DELETE_ELEMENT) {
-          // The element has already been deleted, so DON'T do anything else.
-        }
-        else if(editedElement) { 
+        let editedElement = Html.getIssueHtml(activeIssue?.issueData)
+        if(editedElement) { 
           errorElement.insertAdjacentHTML('afterend', Html.toString(convertErrorHtmlString(editedElement)))
           let tempElement = errorElement.nextSibling
           errorElement.remove()
@@ -351,23 +399,26 @@ export default function HtmlPreview({
   }, [])
 
   useEffect(() => {
-    setShowMessage(!isErrorFoundInContent)
-  }, [isErrorFoundInContent])
-
-  useEffect(() => {
-    const element = document.getElementsByClassName('ufixit-error-highlight')[0]
-    if (element) {
-      element.scrollIntoView({ behavior: 'instant', block: 'center' })
-    }
-
-    const doc = document.getElementsByClassName('ufixit-content-preview-main')[0]
-    if(clickedInfo?.xpath){
-      const focusedElement = Html.findElementWithXpath(doc, clickedInfo.xpath)
-      if(focusedElement && elementFocus){
-        focusedElement.focus()
+    const animationFrame = requestAnimationFrame(() => {
+      const doc = document.getElementsByClassName('ufixit-content-preview-main')[0]
+      const element = doc?.getElementsByClassName('ufixit-error-highlight')[0]
+      if (element) {
+        const containerRect = doc.getBoundingClientRect()
+        const elementRect = element.getBoundingClientRect()
+        const elementTop = doc.scrollTop + elementRect.top - containerRect.top
+        doc.scrollTop = elementTop - ((doc.clientHeight - elementRect.height) / 2)
       }
-    }
-  }, [taggedContent])
+
+      if(clickedInfo?.xpath){
+        const focusedElement = Html.findElementWithXpath(doc, clickedInfo.xpath)
+        if(focusedElement && elementFocus){
+          focusedElement.focus()
+        }
+      }
+    })
+
+    return () => cancelAnimationFrame(animationFrame)
+  }, [taggedContent, activeIssue?.id])
     
   return (
     <>

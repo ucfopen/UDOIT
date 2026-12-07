@@ -3,19 +3,16 @@ import { UFIXIT_OPTIONS } from '../../Services/Constants'
 import MagicIcon from '../Icons/MagicIcon'
 import * as Html from '../../Services/Html'
 import './SensoryMisuseForm.css'
-import { numberedPattern, letteredPattern, bulletPattern } from '../../Services/Lists'
+import { numberedPattern, romanPattern, letteredPattern, bulletPattern } from '../../Services/Lists'
 
 export default function ListForm({
   t,
-  instanceInfo,
   activeIssue,
   activeContentItem,
-  isDisabled,
   handleActiveIssue,
   isContentLoading,
   activeOption,
   setActiveOption,
-  formErrors,
   setFormErrors,
   setPreviewData
 }) {
@@ -52,8 +49,10 @@ export default function ListForm({
       license_key: "gpl",
       height: 250,
       menubar: false,
-      plugins: "code lists",
+      plugins: "code lists advlist",
       toolbar: "undo redo | bold italic underline | bullist numlist | code",
+      advlist_bullet_styles: 'disc,circle,square',
+      advlist_number_styles: 'decimal,lower-alpha,lower-roman,upper-alpha,upper-roman',
       branding: false,
       skin: "oxide",
       quickbars_insert_toolbar: false,
@@ -130,10 +129,21 @@ export default function ListForm({
   }
 
   const detectListType = (text) => {
-    if (text.match(numberedPattern)) return 'ol'
-    if (text.match(letteredPattern)) return 'ol'
-    if (text.match(bulletPattern)) return 'ul'
-    return 'ul'
+    if (text.match(numberedPattern)) return { tagName: 'ol', attributes: '' }
+
+    let match = text.match(romanPattern)
+    if (match) {
+      const type = match[1] === match[1].toUpperCase() ? 'I' : 'i'
+      return { tagName: 'ol', attributes: ` type="${type}"` }
+    }
+
+    match = text.match(letteredPattern)
+    if (match) {
+      const type = match[1] === match[1].toUpperCase() ? 'A' : 'a'
+      return { tagName: 'ol', attributes: ` type="${type}"` }
+    }
+
+    return { tagName: 'ul', attributes: '' }
   }
 
   const handleAutoFix = () => {
@@ -148,7 +158,29 @@ export default function ListForm({
     
     const parser = new DOMParser()
     const doc = parser.parseFromString(currentContent, 'text/html')
-    const elements = Array.from(doc.body.children)
+    let elements = Array.from(doc.body.children)
+
+    // Equal Access can report a containing element when list lines are
+    // separated by direct <br> elements.
+    elements = elements.flatMap(container => {
+      const children = Array.from(container.childNodes)
+      if (!children.some(child => child.nodeName === 'BR')) return [container]
+
+      const lines = []
+      let line = doc.createElement('div')
+
+      children.forEach(child => {
+        if (child.nodeName === 'BR') {
+          if (line.textContent.trim()) lines.push(line)
+          line = doc.createElement('div')
+        } else {
+          line.appendChild(child.cloneNode(true))
+        }
+      })
+
+      if (line.textContent.trim()) lines.push(line)
+      return lines.length > 0 ? lines : [container]
+    })
     
     if (elements.length === 0) return
 
@@ -157,7 +189,7 @@ export default function ListForm({
     const listType = detectListType(firstText)
 
     // Build semantic list
-    let listHtml = `<${listType}>\n`
+    let listHtml = `<${listType.tagName}${listType.attributes}>\n`
     elements.forEach(element => {
       let text = element.textContent.trim()
       if (!text) return
@@ -165,6 +197,7 @@ export default function ListForm({
       // Strip prefix from text content to know what to remove
       const cleanText = text
         .replace(numberedPattern, '')
+        .replace(romanPattern, '')
         .replace(letteredPattern, '')
         .replace(bulletPattern, '')
         .trim()
@@ -187,6 +220,7 @@ export default function ListForm({
         const originalText = firstTextNode.textContent
         const strippedText = originalText
           .replace(numberedPattern, '')
+          .replace(romanPattern, '')
           .replace(letteredPattern, '')
           .replace(bulletPattern, '')
       
@@ -195,7 +229,7 @@ export default function ListForm({
     
       listHtml += `  <li>${clone.innerHTML}</li>\n`
     })
-    listHtml += `</${listType}>`
+    listHtml += `</${listType.tagName}>`
 
     // Make the content change undoable
     editorRef.current.undoManager.transact(() => {
@@ -263,8 +297,9 @@ export default function ListForm({
       issue.id = firstGroupedIssue.id
       bookmarkElement = Html.findElementWithXpath(doc, firstGroupedIssue.xpath)
 
-      issue.groupedIssues.forEach(groupedIssue => {
-        let tempElementToRemove = Html.findElementWithXpath(doc, groupedIssue.xpath)
+      const groupedXpaths = issue.groupedElementsXpaths || issue.groupedIssues.map(groupedIssue => groupedIssue.xpath)
+      groupedXpaths.forEach(xpath => {
+        let tempElementToRemove = Html.findElementWithXpath(doc, xpath)
         if (tempElementToRemove && tempElementToRemove.parentNode) {
           elementsToRemove.push(tempElementToRemove)
         }
@@ -280,6 +315,10 @@ export default function ListForm({
       return
     }
 
+    if (bookmarkElement.closest('p') && bookmarkElement.closest('p').parentNode) {
+      bookmarkElement = bookmarkElement.closest('p');
+    }
+
     let tempIsListGroup = false
     let tempListGroupXpaths = []
 
@@ -287,19 +326,19 @@ export default function ListForm({
     // If the content in the editor is not a single element (like several paragraps NOT in an <ol>),
     // then we need to add each one's xpath to the previewData so the HtmlPreview can group them in a div.
     if (editorElement?.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
-      if (editorElement.childNodes.length > 1) {
+      if (editorElement.children.length > 1) {
         tempIsListGroup = true
       }
-      for (let i = 0; i < editorElement.childNodes.length; i++) {
-
+      let childCounter = 0;
+      while (editorElement.children.length > 0) {
         // The editorElement does not have an xpath since it's not in the document. We have to insert it first,
         // then find the inserted element in the document, then get the xpath from that.
-        const child = editorElement.childNodes[i]
-        Html.addClass(child, 'udoit-list-group-temp-item-' + i.toString())
-        bookmarkElement.parentNode.insertBefore(child, bookmarkElement)
-        let embeddedElement = doc.querySelector('.udoit-list-group-temp-item-' + i.toString())
+        childCounter++;
+        Html.addClass(editorElement.children[0], 'udoit-list-group-temp-item-' + childCounter.toString())
+        bookmarkElement.parentNode.insertBefore(editorElement.children[0], bookmarkElement)
+        let embeddedElement = doc.querySelector('.udoit-list-group-temp-item-' + childCounter.toString())
         if (embeddedElement) {
-          Html.removeClass(embeddedElement, 'udoit-list-group-temp-item-' + i.toString())
+          Html.removeClass(embeddedElement, 'udoit-list-group-temp-item-' + childCounter.toString())
           tempListGroupXpaths.push(Html.findXpathFromElement(embeddedElement))
         }
       }

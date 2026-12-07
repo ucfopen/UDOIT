@@ -1,0 +1,12 @@
+path: ./
+jobs: 10
+extensions:
+  - php
+exclude:
+  - vendor
+  - node_modules
+  - var
+  - tmp
+  - build
+cache-adapter:
+  - never

@@ -1,8 +1,9 @@
-import React, { act, useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import RadioSelector from '../Widgets/RadioSelector'
+import ToggleSwitch from '../Widgets/ToggleSwitch'
 import OptionFeedback from '../Widgets/OptionFeedback'
 import Combobox from '../Widgets/Combobox'
-import { validPrimaryLangs } from '../../Services/Lang'
+import { primaryLanguages, validPrimaryLangs } from '../../Services/Lang'
 import * as Html from '../../Services/Html'
 import { UFIXIT_OPTIONS } from '../../Services/Constants'
 
@@ -19,230 +20,15 @@ export default function LanguageForm ({
 
   const FORM_OPTIONS = {
     SELECT_LANGUAGE: UFIXIT_OPTIONS.SELECT_ATTRIBUTE_VALUE,
-    ENTER_BCP47: UFIXIT_OPTIONS.ADD_TEXT,
     REMOVE_LANGUAGE: UFIXIT_OPTIONS.DELETE_ATTRIBUTE,
-    MARK_AS_REVIEWED: UFIXIT_OPTIONS.MARK_AS_REVIEWED
   }
   const [language, setLanguage] = useState("")
   const [textInputBCP47, setTextInputBCP47] = useState('')
+  const [manualEntry, setManualEntry] = useState(false)
   const [selectOptions, setSelectOptions] = useState([])
 
   // This is a special trigger in the case we are dealing with a page where the lang attribute can be found in it's <html> tag
   const [isHtml, setIsHtml] = useState(false); 
-
-  const primaryLanguages = {
-      'en': 'English',
-      'es': 'Spanish',
-      'fr': 'French',
-      'de': 'German',
-      'it': 'Italian',
-      'pt': 'Portuguese',
-      'zh': 'Chinese',
-      'ja': 'Japanese',
-      'ru': 'Russian',
-      'ar': 'Arabic',
-      'hi': 'Hindi',
-
-      'ab':  'Abkhazian',
-      'aa':  'Afar',
-      'af':  'Afrikaans',
-      'ak':  'Akan',
-      'sq':  'Albanian',
-      'am':  'Amharic',
-      'an':  'Aragonese',
-      'hy':  'Armenian',
-      'as':  'Assamese',
-      'av':  'Avaric',
-      'ae':  'Avestan',
-      'ay':  'Aymara',
-      'az':  'Azerbaijani',
-      'bm':  'Bambara',
-      'ba':  'Bashkir',
-      'eu':  'Basque',
-      'be':  'Belarusian',
-      'bn':  'Bengali',
-      'bh':  'Bihari',
-      'bi':  'Bislama',
-      'bs':  'Bosnian',
-      'br':  'Breton',
-      'bg':  'Bulgarian',
-      'my':  'Burmese',
-      'ca':  'Catalan',
-      'ch':  'Chamorro',
-      'ce':  'Chechen',
-      'ny':  'Chichewa',
-      'cu':  'Church Slavic',
-      'cv':  'Chuvash',
-      'kw':  'Cornish',
-      'co':  'Corsican',
-      'cr':  'Cree',
-      'hr':  'Croatian',
-      'cs':  'Czech',
-      'da':  'Danish',
-      'dv':  'Divehi',
-      'nl':  'Dutch',
-      'dz':  'Dzongkha',
-      'eo':  'Esperanto',
-      'et':  'Estonian',
-      'ee':  'Ewe',
-      'fo':  'Faroese',
-      'fj':  'Fijian',
-      'fi':  'Finnish',
-      'ff':  'Fulah',
-      'gl':  'Galician',
-      'lg':  'Ganda',
-      'ka':  'Georgian',
-      'el':  'Greek',
-      'gn':  'Guarani',
-      'gu':  'Gujarati',
-      'ht':  'Haitian',
-      'ha':  'Hausa',
-      'he':  'Hebrew',
-      'iw':  'Hebrew',
-      'hz':  'Herero',
-      'ho':  'Hiri Motu',
-      'hu':  'Hungarian',
-      'is':  'Icelandic',
-      'io':  'Ido',
-      'ig':  'Igbo',
-      'id':  'Indonesian',
-      'ia':  'Interlingua',
-      'ie':  'Interlingue',
-      'iu':  'Inuktitut',
-      'ik':  'Inupiaq',
-      'ga':  'Irish',
-      'jv':  'Javanese',
-      'jw':  'Javanese',
-      'kl':  'Kalaallisut',
-      'kn':  'Kannada',
-      'kr':  'Kanuri',
-      'ks':  'Kashmiri',
-      'kk':  'Kazakh',
-      'km':  'Khmer',
-      'ki':  'Kikuyu',
-      'rw':  'Kinyarwanda',
-      'ky':  'Kirghiz',
-      'kv':  'Komi',
-      'kg':  'Kongo',
-      'ko':  'Korean',
-      'kj':  'Kuanyama',
-      'ku':  'Kurdish',
-      'lo':  'Lao',
-      'la':  'Latin',
-      'lv':  'Latvian',
-      'li':  'Limburgan',
-      'ln':  'Lingala',
-      'lt':  'Lithuanian',
-      'lu':  'Luba-Katanga',
-      'lb':  'Luxembourgish',
-      'mk':  'Macedonian',
-      'mg':  'Malagasy',
-      'ms':  'Malay',
-      'ml':  'Malayalam',
-      'mt':  'Maltese',
-      'gv':  'Manx',
-      'mi':  'Maori',
-      'mr':  'Marathi',
-      'mh':  'Marshallese',
-      'mo':  'Moldavian',
-      'mn':  'Mongolian',
-      'na':  'Nauru',
-      'nv':  'Navajo',
-      'ng':  'Ndonga',
-      'ne':  'Nepali',
-      'nd':  'North Ndebele',
-      'se':  'Northern Sami',
-      'nb':  'Norwegian Bokmål',
-      'nn':  'Norwegian Nynorsk',
-      'no':  'Norwegian',
-      'oc':  'Occitan',
-      'oj':  'Ojibwa',
-      'or':  'Oriya',
-      'om':  'Oromo',
-      'os':  'Ossetian',
-      'pi':  'Pali',
-      'ps':  'Pashto',
-      'fa':  'Persian',
-      'pl':  'Polish',
-      'pa':  'Punjabi',
-      'qu':  'Quechua',
-      'ro':  'Romanian',
-      'rm':  'Romansh',
-      'rn':  'Rundi',
-      'sm':  'Samoan',
-      'sg':  'Sango',
-      'sa':  'Sanskrit',
-      'sc':  'Sardinian',
-      'gd':  'Scottish Gaelic',
-      'sr':  'Serbian',
-      'sh':  'Serbo-Croatian',
-      'sn':  'Shona',
-      'ii':  'Sichuan Yi',
-      'sd':  'Sindhi',
-      'si':  'Sinhala',
-      'sk':  'Slovak',
-      'sl':  'Slovenian',
-      'so':  'Somali',
-      'nr':  'South Ndebele',
-      'st':  'Southern Sotho',
-      'su':  'Sundanese',
-      'sw':  'Swahili',
-      'ss':  'Swati',
-      'sv':  'Swedish',
-      'tl':  'Tagalog',
-      'tl':  'Tagalog',
-      'ty':  'Tahitian',
-      'ty':  'Tahitian',
-      'tg':  'Tajik',
-      'ta':  'Tamil',
-      'tt':  'Tatar',
-      'tt':  'Tatar',
-      'te':  'Telugu',
-      'th':  'Thai',
-      'bo':  'Tibetan',
-      'ti':  'Tigrinya',
-      'to':  'Tonga',
-      'to':  'Tonga',
-      'ts':  'Tsonga',
-      'ts':  'Tsonga',
-      'tn':  'Tswana',
-      'tn':  'Tswana',
-      'tr':  'Turkish',
-      'tr':  'Turkish',
-      'tk':  'Turkmen',
-      'tw':  'Twi',
-      'tw':  'Twi',
-      'ug':  'Uighur',
-      'ug':  'Uighur',
-      'uk':  'Ukrainian',
-      'uk':  'Ukrainian',
-      'ur':  'Urdu',
-      'ur':  'Urdu',
-      'uz':  'Uzbek',
-      'uz':  'Uzbek',
-      've':  'Venda',
-      've':  'Venda',
-      'vi':  'Vietnamese',
-      'vi':  'Vietnamese',
-      'vo':  'Volapük',
-      'vo':  'Volapük',
-      'wa':  'Walloon',
-      'wa':  'Walloon',
-      'cy':  'Welsh',
-      'fy':  'Western Frisian',
-      'wo':  'Wolof',
-      'wo':  'Wolof',
-      'xh':  'Xhosa',
-      'xh':  'Xhosa',
-      'ji':  'Yiddish',
-      'yi':  'Yiddish',
-      'yi':  'Yiddish',
-      'yo':  'Yoruba',
-      'yo':  'Yoruba',
-      'za':  'Zhuang',
-      'za':  'Zhuang',
-      'zu':  'Zulu'
-  }
 
   // Returns an array of language options that is used by the combobox
   // selectedLang is a string that can either be an empty string or one of the abberiviated languages and indicates which language is selected
@@ -283,41 +69,34 @@ export default function LanguageForm ({
     setTextInputBCP47(rawLanguage)
     setIsHtml(tempIsHtml)
     
-    const fixed = activeIssue.newHtml && (activeIssue.status === 1 || activeIssue.status === 3)
-    const reviewed = activeIssue.newHtml && (activeIssue.status === 2 || activeIssue.status === 3)
+    const fixed = activeIssue.newHtml && activeIssue.status > 0;
     let startingOption = ''
+    let tempManualEntry = false
 
-    if (reviewed) {
-      startingOption = FORM_OPTIONS.MARK_AS_REVIEWED
-    }
     if (fixed) {
       if (langOption !== '') {
         startingOption = FORM_OPTIONS.SELECT_LANGUAGE
       }
       else if (rawLanguage !== '') {
-        startingOption = FORM_OPTIONS.ENTER_BCP47
+        startingOption = FORM_OPTIONS.SELECT_LANGUAGE
+        tempManualEntry = true
       }
       else if (!hasLangAttr && !tempIsHtml) {
         startingOption = FORM_OPTIONS.REMOVE_LANGUAGE
       }
     }
     setActiveOption(startingOption)
+    setManualEntry(tempManualEntry)
 
   }, [activeIssue])
 
   useEffect(() => {
     updateHtmlContent()
     checkFormErrors()
-  }, [activeOption, language, textInputBCP47])
+  }, [activeOption, language, manualEntry, textInputBCP47])
 
   const updateHtmlContent = () => {
     let issue = activeIssue
-
-    if (activeOption === FORM_OPTIONS.MARK_AS_REVIEWED) {
-      issue.newHtml = issue.initialHtml
-      handleActiveIssue(issue)
-      return
-    }
 
     const html = Html.getIssueHtml(activeIssue)
     let element = Html.toElement(html)
@@ -326,10 +105,12 @@ export default function LanguageForm ({
       element = Html.removeAttribute(element, "lang")
     }
     else if(activeOption === FORM_OPTIONS.SELECT_LANGUAGE){
-      element = Html.setAttribute(element, "lang", language)
-    }
-    else if(activeOption === FORM_OPTIONS.ENTER_BCP47){ 
-      element = Html.setAttribute(element, "lang", textInputBCP47)
+      if (manualEntry) { 
+        element = Html.setAttribute(element, "lang", textInputBCP47)
+      }
+      else {
+        element = Html.setAttribute(element, "lang", language)
+      }
     }
 
     issue.newHtml = Html.toString(element)
@@ -339,18 +120,19 @@ export default function LanguageForm ({
   const checkFormErrors = () => {
     let tempErrors = {
       [FORM_OPTIONS.SELECT_LANGUAGE]: [],
-      [FORM_OPTIONS.ENTER_BCP47]: [],
       [FORM_OPTIONS.REMOVE_LANGUAGE]: []
     }
 
     if(activeOption === FORM_OPTIONS.SELECT_LANGUAGE) {
-      if(!primaryLanguages[language]){ 
-        tempErrors[FORM_OPTIONS.SELECT_LANGUAGE].push({text: t(`form.language.error.invalidLang`), type: "error"})
+      if (manualEntry) {
+        if(!validBCP47()){ 
+          tempErrors[FORM_OPTIONS.SELECT_LANGUAGE].push({text: t('form.language.error.invalidBCP'), type: "error"})
+        }
       }
-    }
-    if(activeOption === FORM_OPTIONS.ENTER_BCP47) {
-      if(!validBCP47()){ 
-        tempErrors[FORM_OPTIONS.ENTER_BCP47].push({text: t('form.language.error.invalidBCP'), type: "error"})
+      else {
+        if(!primaryLanguages[language]){ 
+          tempErrors[FORM_OPTIONS.SELECT_LANGUAGE].push({text: t(`form.language.error.invalidLang`), type: "error"})
+        }
       }
     }
 
@@ -405,17 +187,45 @@ export default function LanguageForm ({
           setActiveOption={setActiveOption}
           option={FORM_OPTIONS.SELECT_LANGUAGE}
           labelId = 'combo-label-language-select'
-          labelText = {t(`form.language.label.select_language`)} 
+          labelText = {t(`form.language.decision.language`)}
         />
-        {activeOption === FORM_OPTIONS.SELECT_LANGUAGE && (
+        { activeOption === FORM_OPTIONS.SELECT_LANGUAGE && (
           <>
+            <div className="instructions mb-2">{t(`form.language.label.select_language`)} </div>
             <Combobox 
-              isDisabled={isDisabled} 
+              isDisabled={isDisabled || manualEntry} 
               handleChange={handleComboboxSelect} 
               id='language-select'
               label=''
               options={selectOptions} 
             />
+
+            <label>
+              <ToggleSwitch
+                initialValue={manualEntry}
+                updateToggle={setManualEntry}
+                disabled={isDisabled}
+              />
+              <div>{t(`form.language.label.useBCP`)}</div>
+            </label>
+
+            { manualEntry && (
+              <>
+                <input
+                  aria-labelledby="add-text-label"
+                  type="text"
+                  tabIndex="0"
+                  id="altTextInput"
+                  name="altTextInput"
+                  className="w-100 mt-2"
+                  value={textInputBCP47}
+                  disabled={isDisabled}
+                  onChange={handleInput}
+                  placeholder={t('form.language.label.BCP_placeholder')}
+                />
+              </>
+            )}
+
             <OptionFeedback
               t={t}
               feedbackArray={formErrors[FORM_OPTIONS.SELECT_LANGUAGE]}
@@ -424,39 +234,7 @@ export default function LanguageForm ({
         )}
       </div>
 
-      {/* OPTION 2: Enter BCP47. ID: "ENTER_BCP47" */}
-      <div className={`resolve-option ${activeOption === FORM_OPTIONS.ENTER_BCP47 ? 'selected' : ''}`}>
-        <RadioSelector
-          activeOption={activeOption}
-          isDisabled={isDisabled}
-          setActiveOption={setActiveOption}
-          option={FORM_OPTIONS.ENTER_BCP47}
-          labelId = 'add-text-label'
-          labelText = {t(`form.language.label.useBCP`)}
-        />
-
-        {activeOption === FORM_OPTIONS.ENTER_BCP47 && (
-          <>
-            <input
-              aria-labelledby="add-text-label"
-              type="text"
-              tabIndex="0"
-              id="altTextInput"
-              name="altTextInput"
-              className="w-100"
-              value={textInputBCP47}
-              disabled={isDisabled}
-              onChange={handleInput}
-            />
-            <OptionFeedback
-              t={t}
-              feedbackArray={formErrors[FORM_OPTIONS.ENTER_BCP47]}
-            />
-          </>
-        )}
-      </div>
-
-      {/* OPTION 3: Remove lang attribute. ONLY when not on the HTML tag. ID: "REMOVE_LANGUAGE" */}
+      {/* OPTION 2: Remove lang attribute. ONLY when not on the HTML tag. ID: "REMOVE_LANGUAGE" */}
       {!isHtml && (
         <div className={`resolve-option ${activeOption === FORM_OPTIONS.REMOVE_LANGUAGE ? 'selected' : ''}`}>
           <RadioSelector
@@ -464,21 +242,10 @@ export default function LanguageForm ({
             isDisabled={isDisabled}
             setActiveOption={setActiveOption}
             option={FORM_OPTIONS.REMOVE_LANGUAGE}
-            labelText = {t(`form.language.label.remove`)}
+            labelText = {t(`form.language.decision.no_language`)}
           />
         </div>
       )}
-
-      {/* OPTION 4: Mark as Reviewed. ID: "mark-as-reviewed" */}
-      <div className={`resolve-option ${activeOption === FORM_OPTIONS.MARK_AS_REVIEWED ? 'selected' : ''}`}>
-        <RadioSelector
-          activeOption={activeOption}
-          isDisabled={isDisabled}
-          setActiveOption={setActiveOption}
-          option={FORM_OPTIONS.MARK_AS_REVIEWED}
-          labelText = {t('fix.label.no_changes')}
-        />
-      </div>
     </>
   )
 }

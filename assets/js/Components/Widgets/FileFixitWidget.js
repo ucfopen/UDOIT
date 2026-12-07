@@ -1,12 +1,8 @@
-import React, { useState, useEffect } from 'react'
-import BarrierInformation from './BarrierInformation'
+import React from 'react'
 import StatusPill from './StatusPill'
 import FileForm from '../Forms/FileForm'
 import './UfixitWidget.css'
-import CheckIcon from '../Icons/CheckIcon'
-import SeverityPotentialIcon from '../Icons/SeverityPotentialIcon'
-import SeverityIssueIconFilled from '../Icons/SeverityIssueIconFilled'
-
+import DecisionQuestion from './DecisionQuestion'
 
 export default function FileFixitWidget({
   t,
@@ -19,7 +15,6 @@ export default function FileFixitWidget({
   markAsReviewed,
   setMarkAsReviewed,
   setFormInvalid,
-  getReadableFileType,
   handleFileResolveWrapper,
   setMarkDelete,
   markDelete,
@@ -34,7 +29,7 @@ export default function FileFixitWidget({
       aria-hidden={showLearnMore ? "false" : "true"}
       style={{ display: showLearnMore ? "none" : "flex" }}>
 
-      <BarrierInformation
+      <DecisionQuestion
         t={t}
         tempActiveIssue={tempActiveIssue}
         handleLearnMoreClick={handleLearnMoreClick}
@@ -60,7 +55,6 @@ export default function FileFixitWidget({
           markAsReviewed={markAsReviewed}
           setMarkAsReviewed={setMarkAsReviewed}
           setFormInvalid={setFormInvalid}
-          getReadableFileType={getReadableFileType}
           handleFileResolveWrapper={handleFileResolveWrapper}
           setMarkDelete={setMarkDelete}
           markDelete={markDelete}

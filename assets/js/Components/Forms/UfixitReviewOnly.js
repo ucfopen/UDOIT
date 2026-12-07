@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect } from 'react'
 import { UFIXIT_OPTIONS } from '../../Services/Constants'
 import FormExternalLink from './FormExternalLink'
 import RadioSelector from '../Widgets/RadioSelector'
+import * as Html from '../../Services/Html'
 
 export default function UfixitReviewOnly({
   t,
@@ -24,8 +25,8 @@ export default function UfixitReviewOnly({
       return
     }
 
-    const fixed = activeIssue.newHtml && (activeIssue.status === 1 || activeIssue.status === 3)
-    const reviewed = activeIssue.newHtml && (activeIssue.status === 2 || activeIssue.status === 3)
+    const fixed = activeIssue.newHtml && activeIssue.status > 0;
+    const reviewed = Html.hasClass(activeIssue.newHtml, activeIssue.ignoreClass);
     let startingOption = ''
 
     if (reviewed){
@@ -44,8 +45,19 @@ export default function UfixitReviewOnly({
   }, [activeOption])
 
   const updateHtmlContent = () => {
-    let issue = activeIssue
-    handleActiveIssue(issue)
+    let issue = activeIssue;
+    const html = Html.getIssueHtml(issue);
+    let element = Html.toElement(html);
+
+    if (activeOption === FORM_OPTIONS.MARK_AS_REVIEWED) {
+      Html.addClass(element, issue.ignoreClass);
+    }
+    else {
+      Html.removeClass(element, issue.ignoreClass);
+    }
+
+    issue.newHtml = Html.toString(element);
+    handleActiveIssue(issue);
   }
 
   const checkFormErrors = () => {

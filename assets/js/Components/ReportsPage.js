@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react'
-
 import ResolutionsReport from './Reports/ResolutionsReport'
 import ReportsTable from './Reports/ReportsTable'
 import IssuesTable from './Reports/IssuesTable'
@@ -17,8 +16,7 @@ import { api } from '../Services/Api'
 export default function ReportsPage({
   t,
   preferences,
-  report, 
-  instanceInfo, 
+  report,
   quickSearchTerm
 }) {
 
@@ -71,7 +69,14 @@ export default function ReportsPage({
       let content = ''
       let formName = formNameFromRule(issue.id)
       if(formName === 'review_only') {
-        label = t('report.label.unhandled') + issue.id
+        let ruleKey = 'rule.title.' + issue.id;
+        let ruleTitle = t(ruleKey)
+        if (ruleTitle !== ruleKey) {
+          label = t('report.label.unhandled') + ruleTitle;
+        }
+        else {
+          label = t('report.label.unhandled') + issue.id
+        }
         let tempContent = t('rule.summary.'+ issue.id)
         if(tempContent === `rule.summary.${issue.id}`) {
           tempContent = t('form.review_only.summary')
@@ -296,7 +301,7 @@ export default function ReportsPage({
   return (
     <div className="report-page-container scrollable">
       <div className="pageTitleRow">
-        <h1 className="pageTitle">{t('report.title')}</h1>
+        <h1 id="pageTitle" className="pageTitle">{t('report.title')}</h1>
         { (fetchedReports && reports.length > 0) && (
           <button className="btn-small btn-icon-left btn-secondary" onClick={()=> printReport()}>
             <PrintIcon className="icon-md" />

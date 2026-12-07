@@ -92,7 +92,7 @@ export default function SettingsPage({
 
   return (
   <div className="flex-column settings-page-container h-100">
-    <h1 className="pageTitle pb-2">{t('menu.settings')}</h1>
+    <h1 id="pageTitle" className="pageTitle pb-2">{t('menu.settings')}</h1>
 
     <div className="page-container">
       <div className="settings-column">
@@ -138,13 +138,12 @@ export default function SettingsPage({
             />
           </div>
 
-          <div className="settings-row">
-            <label id="label-dark-mode">{t('settings.label.dark_mode')}</label>
+          <label className="settings-row">
+            <div>{t('settings.label.dark_mode')}</div>
             <ToggleSwitch
-              labelId="label-dark-mode"
               initialValue={darkMode}
               updateToggle={handleDarkModeChange} />
-          </div>
+          </label>
 
           <div className='divider' />
           

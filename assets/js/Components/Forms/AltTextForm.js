@@ -13,13 +13,12 @@ export default function AltTextForm ({
   activeOption,
   setActiveOption,
   formErrors,
-  setFormErrors
+  setFormErrors,
  }) {
   
   const FORM_OPTIONS = {
     ADD_TEXT: UFIXIT_OPTIONS.ADD_TEXT,
-    MARK_DECORATIVE: UFIXIT_OPTIONS.MARK_DECORATIVE,
-    MARK_AS_REVIEWED: UFIXIT_OPTIONS.MARK_AS_REVIEWED
+    MARK_DECORATIVE: UFIXIT_OPTIONS.MARK_DECORATIVE
   }
   const maxLength = 150
 
@@ -38,13 +37,9 @@ export default function AltTextForm ({
     setCharacterCount(altText.length)
     setFormErrors([])
 
-    const fixed = activeIssue.newHtml && (activeIssue.status === 1 || activeIssue.status === 3)
-    const reviewed = activeIssue.newHtml && (activeIssue.status === 2 || activeIssue.status === 3)
+    const fixed = activeIssue.newHtml && activeIssue.status > 0
     let startingOption = ''
 
-    if (reviewed){
-      startingOption = FORM_OPTIONS.MARK_AS_REVIEWED
-    }
     if (fixed) {
       if (altText && altText.length > 0) {
         startingOption = FORM_OPTIONS.ADD_TEXT
@@ -65,13 +60,7 @@ export default function AltTextForm ({
   const updateHtmlContent = () => {
     let issue = activeIssue
 
-    if (activeOption === FORM_OPTIONS.MARK_AS_REVIEWED) {
-      issue.newHtml = issue.initialHtml
-      handleActiveIssue(issue)
-      return
-    }
-
-    const html = Html.getIssueHtml(activeIssue)
+    const html = Html.getIssueHtml(issue)
     let element = Html.toElement(html)
     
     if (activeOption === FORM_OPTIONS.MARK_DECORATIVE) {
@@ -88,6 +77,11 @@ export default function AltTextForm ({
       }
       element = Html.setAttribute(element, "alt", textInputValue)
       element = Html.setAttribute(element, "title", textInputValue)
+    }
+
+    // The `style_background_decorative` error type will always fire as long as there is an image.
+    if (activeOption !== '' && issue.scanRuleId === 'style_background_decorative') {
+      Html.addClass(element, issue.ignoreClass);
     }
 
     issue.newHtml = Html.toString(element)
@@ -164,22 +158,22 @@ export default function AltTextForm ({
           setActiveOption={setActiveOption}
           option={FORM_OPTIONS.ADD_TEXT}
           labelId = 'add-text-label'
-          labelText = {t('form.alt_text.label.text')}
+          labelText = {t('form.alt_text.decision.informational')}
         />
 
         {activeOption === FORM_OPTIONS.ADD_TEXT && (
           <>
-            <input
-              aria-labelledby="add-text-label"
-              type="text"
-              tabIndex="0"
-              id="altTextInput"
-              name="altTextInput"
-              className="w-100"
-              value={textInputValue}
-              disabled={isDisabled}
-              onChange={handleInput}
-            />
+            <label>
+              <div>{t('form.alt_text.label.text')}</div>
+              <input
+                type="text"
+                tabIndex="0"
+                className="w-100"
+                value={textInputValue}
+                disabled={isDisabled}
+                onChange={handleInput}
+              />
+            </label>
             <div className="subtext">{t("form.alt_text.feedback.characters", { current: characterCount, total: maxLength })}</div>
             <OptionFeedback
               t={t}
@@ -196,18 +190,7 @@ export default function AltTextForm ({
           isDisabled={isDisabled}
           setActiveOption={setActiveOption}
           option={FORM_OPTIONS.MARK_DECORATIVE}
-          labelText = {t('form.alt_text.label.mark_decorative')}
-        />
-      </div>
-
-      {/* OPTION 3: Mark as Reviewed. ID: "MARK_AS_REVIEWED" */}
-      <div className={`resolve-option ${activeOption === FORM_OPTIONS.MARK_AS_REVIEWED ? 'selected' : ''}`}>
-        <RadioSelector
-          activeOption={activeOption}
-          isDisabled={isDisabled}
-          setActiveOption={setActiveOption}
-          option={FORM_OPTIONS.MARK_AS_REVIEWED}
-          labelText = {t('fix.label.no_changes')}
+          labelText = {t('form.alt_text.decision.decorative')}
         />
       </div>
     </>

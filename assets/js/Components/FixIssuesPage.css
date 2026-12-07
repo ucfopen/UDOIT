@@ -20,7 +20,6 @@
   .ufixit-widget-container {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
     flex: 1 1 auto;
 
     box-sizing:border-box;
@@ -30,6 +29,10 @@
     overflow-x: hidden;
     max-height: 100%;
     overflow-y: hidden;
+
+    @media screen and (max-width: 450px) {
+      min-width: 100%;
+    }
   }
 
   .ufixit-content-container {
