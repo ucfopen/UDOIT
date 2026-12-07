@@ -120,15 +120,14 @@ export default function SettingsPage({
             />
           </div>
 
-          <div className='settings-row'>
-            <label id='slider-label-textSpacing'>{t('settings.label.text_spacing')}</label>
+          <label className='settings-row'>
+            <div id='slider-label-textSpacing'>{t('settings.label.text_spacing')}</div>
             <input
               id='textSpacing'
-              aria-labelledby='slider-label-textSpacing'
               type='range'
               min='0'
               max='100'
-              step='1'
+              step='2'
               value={textSpacing}
               onChange={(e) => setTextSpacing(e.target.value)}
               onMouseUp={handleTextSpacingSlider}
@@ -136,7 +135,7 @@ export default function SettingsPage({
               onBlur={handleTextSpacingSlider}
               onKeyUp={handleTextSpacingSlider}
             />
-          </div>
+          </label>
 
           <label className="settings-row">
             <div>{t('settings.label.dark_mode')}</div>
@@ -172,7 +171,7 @@ export default function SettingsPage({
       </div>
 
       <div className="about-column">
-        <div className="callout-container flex-column gap-2">
+        <div className="callout-container flex-column justify-content-center text-center gap-2">
           <div>
             <h2 aria-label={t('udoit')}>
               <img src={preferences.darkMode ? UDOITLogoDark : UDOITLogo} aria-hidden="true" className="udoit-logo"/>
