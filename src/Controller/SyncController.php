@@ -41,15 +41,7 @@ class SyncController extends ApiController
 
     private function isCurrentVersion(Course $course): bool
     {
-        $previousReport = $course->getLatestReport();
-        if ($previousReport) {
-            $data = json_decode($previousReport->getData());
-            $currentVersionNumber = $this->version;
-            if (isset($data->versionNumber) && $data->versionNumber === $currentVersionNumber) {
-                return true;
-            }
-        }
-        return false;
+        return (bool) $course->getLatestReport();
     }
 
     private function executeScan(Course $course, SessionService $sessionService, LmsFetchService $lmsFetch, bool $force)

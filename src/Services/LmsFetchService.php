@@ -213,26 +213,26 @@ class LmsFetchService {
 
         $report->setCreated($now);
         $report->setIssues($issues);
-        $report->setPotentialIssues($potentialIssues);
-        $report->setUnreviewedFiles($unreviewedFiles);
         $report->setIssuesFixed($issuesFixed);
         $report->setIssuesReviewed($issuesReviewed);
+        $report->setPotentialIssues($potentialIssues);
         $report->setPotentialIssuesFixed($potentialIssuesFixed);
         $report->setPotentialIssuesReviewed($potentialIssuesReviewed);
+        $report->setUnreviewedFiles($unreviewedFiles);
         $report->setReviewedFiles($filesReviewed);
         $report->setHighestScanRule($highestScanRule);
-        $report->setReady(false);
-        $report->setErrors($errors);
-        $report->setSuggestions($suggestions);
-        $report->setContentFixed($contentFixed);
-        $report->setContentResolved($contentResolved);
-        $report->setFilesReviewed($filesReviewed);
-        $report->setData(\json_encode([
-          'scanRules' => $scanRules, 
-          'scanCounts' => $scanCounts,
-          'itemsScanned' => $itemsScannedCount,
-          'versionNumber' => $this->version
-        ]));
+        // $report->setReady(false);
+        // $report->setErrors($errors);
+        // $report->setSuggestions($suggestions);
+        // $report->setContentFixed($contentFixed);
+        // $report->setContentResolved($contentResolved);
+        // $report->setFilesReviewed($filesReviewed);
+        // $report->setData(\json_encode([
+        //   'scanRules' => $scanRules, 
+        //   'scanCounts' => $scanCounts,
+        //   'itemsScanned' => $itemsScannedCount,
+        //   'versionNumber' => $this->version
+        // ]));
 
         $this->doctrine->getManager()->flush();
 
