@@ -213,12 +213,12 @@ class LmsFetchService {
 
         $report->setCreated($now);
         $report->setIssues($issues);
-        $report->setPotentialIssues($potentialIssues);
-        $report->setUnreviewedFiles($unreviewedFiles);
         $report->setIssuesFixed($issuesFixed);
         $report->setIssuesReviewed($issuesReviewed);
+        $report->setPotentialIssues($potentialIssues);
         $report->setPotentialIssuesFixed($potentialIssuesFixed);
         $report->setPotentialIssuesReviewed($potentialIssuesReviewed);
+        $report->setUnreviewedFiles($unreviewedFiles);
         $report->setReviewedFiles($filesReviewed);
         $report->setHighestScanRule($highestScanRule);
 
