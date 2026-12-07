@@ -137,7 +137,6 @@ export default function HomePage({
     <div className="flex-column flex-grow-1">
       <div className="pageTitleRow">
         <h1 id="pageTitle" className="pageTitle">{t('summary.title')}</h1>
-        <div className="rescan-control">
           {syncComplete && (
             <button
               onClick={() => handleFullCourseRescan()}
@@ -150,13 +149,12 @@ export default function HomePage({
               </div>
             </button>
           )}
-            {!syncComplete && (
-              <div className="flex-row justify-content-end align-items-center subtext gap-1" role="status" aria-live="polite">
-                <ProgressIcon className="icon-md udoit-info spinner" alt="" aria-hidden="true"/>
-                {scanProgressMessage(t, scanProgress)}
-              </div>
-            )}
-        </div>
+          {!syncComplete && (
+            <div className="flex-row justify-content-end align-items-center subtext gap-1" role="status" aria-live="polite">
+              <ProgressIcon className="icon-md udoit-info spinner" alt="" aria-hidden="true"/>
+              {scanProgressMessage(t, scanProgress)}
+            </div>
+          )}
       </div>
       <p className="pageSubtitle">{t('summary.description')}</p>
 
