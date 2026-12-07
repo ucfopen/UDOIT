@@ -96,7 +96,7 @@ export default function SettingsPage({
 
     <div className="page-container">
       <div className="settings-column">
-        <div className="callout-container flex-column settings-container">
+        <div className="callout-container flex-column settings-container gap-2">
 
           <h2>{t('settings.title.display')}</h2>
           
