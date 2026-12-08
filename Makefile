@@ -8,7 +8,7 @@ endif
 ENV_FILE ?= .env
 
 # ip address of database container
-DB_IP ?= $(shell docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' udoit3-db)
+DB_IP ?= $(shell docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' udoit-db)
 
 # spin up the containers
 start:
@@ -108,11 +108,11 @@ admin-panel-retrieve-data: clean-cache
 rotate-keys:
 	@echo ENV_FILE: $(ENV_FILE)
 	@echo DB_IP: $(DB_IP)
-	docker exec -it udoit3-php php scripts/rotate-keys.php $(DB_IP) $(ENV_FILE)
+	docker exec -it udoit-php php scripts/rotate-keys.php $(DB_IP) $(ENV_FILE)
 
 # run create key
 create-key:
-	docker exec -it udoit3-php php scripts/create-key.php $(ENV_FILE)
+	docker exec -it udoit-php php scripts/create-key.php $(ENV_FILE)
  
 # ──────────────────────────────────────────────
 # Institution Seeding
