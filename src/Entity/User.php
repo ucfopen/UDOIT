@@ -52,9 +52,6 @@ class User implements UserInterface, JsonSerializable
     #[ORM\Column(type: "datetime")]
     private $lastLogin;
 
-    private $encodedKey;
-
-
     #[ORM\OneToMany(targetEntity: Report::class, mappedBy: "author")]
 
     private $reports;
