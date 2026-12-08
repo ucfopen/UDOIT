@@ -46,7 +46,7 @@ function updateEnvFile($envFile, $newKey) {
 
     // if DATABASE_ENCODE_KEY doesn't exist, then create the line and set it to the new key
     if (!preg_match('/^DATABASE_ENCODE_KEY=".*"$/m', $envContent)) {
-        $envContent .= 'DATABASE_ENCODE_KEY="' . $newKey . '"' . PHP_EOL;
+        $envContent .= "\nDATABASE_ENCODE_KEY=\"" . $newKey . "\"\n";
     }
     // otherwise, just replace DATABASE_ENCODE_KEY
     else {
@@ -157,7 +157,7 @@ $port;
 
 $valid = false;
 while ($valid == false) {
-    // if running makefile and docker, we should have the HOST_ADDR env variable set to the ip address of the udoit3-db container
+    // if running makefile and docker, we should have the HOST_ADDR env variable set to the ip address of the udoit-db container
     if (!empty($argv[1])) {
         $host = $argv[1];
     }
@@ -169,7 +169,7 @@ while ($valid == false) {
         $host = readline("Enter IP address of the UDOIT database: ");
     }
     else {
-        echo "\nFound IP address of udoit3-db container: " . $host . "\n";
+        echo "\nFound IP address of udoit-db container: " . $host . "\n";
     }
 
     $username = readline('Enter admin username of UDOIT database (default is "root"): ');
@@ -182,9 +182,9 @@ while ($valid == false) {
         $password = "root";
     }
 
-    $database = readline('Enter database name (default is "udoit3"): ');
+    $database = readline('Enter database name (default is "udoit"): ');
     if (empty($database)) {
-        $database = "udoit3";
+        $database = "udoit";
     }
 
     $port = readline('Enter UDOIT database port (default is "3306"): ');
@@ -244,8 +244,8 @@ while ($valid == false) {
 $newEncodeKey = createKey();
 
 // creating new key to replace old one that was previously hardcoded...
-echo "\n****************\n";
-echo "CREATED NEW KEY:\n";
+echo "\n****************";
+echo "\nCREATED NEW KEY:\n";
 echo $newEncodeKey;
 echo "\n****************\n\n";
 
@@ -305,14 +305,14 @@ while ($valid == false) {
 }
 
 if (!empty($oldEncodeKey) && !empty($newEncodeKey)) {
-    echo "\n****************\n";
-    echo "WORKING ON institution TABLE";
-    echo "\n****************\n";
+    echo "\n****************************";
+    echo "\nWORKING ON institution TABLE";
+    echo "\n****************************\n";
     replaceKey($oldEncodeKey, $newEncodeKey, "institution", $host, $username, $password, $database, $port);
 
-    echo "\n****************\n";
-    echo "WORKING ON users TABLE";
-    echo "\n****************\n";
+    echo "\n**********************";
+    echo "\nWORKING ON users TABLE";
+    echo "\n**********************\n";
     replaceKey($oldEncodeKey, $newEncodeKey, "users", $host, $username, $password, $database, $port);
 }
 

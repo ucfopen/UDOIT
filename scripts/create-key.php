@@ -14,7 +14,7 @@ function updateEnvFile($envFile, $newKey) {
 
     // if DATABASE_ENCODE_KEY doesn't exist, then create the line and set it to the new key
     if (!preg_match('/^DATABASE_ENCODE_KEY=".*"$/m', $envContent)) {
-        $envContent .= 'DATABASE_ENCODE_KEY="' . $newKey . '"' . PHP_EOL;
+        $envContent .= "\nDATABASE_ENCODE_KEY=\"" . $newKey . "\"\n";
     }
     // otherwise, just replace DATABASE_ENCODE_KEY
     else {
