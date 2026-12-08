@@ -43,14 +43,15 @@ function createKey() {
 // modify an env file to include the new key
 function updateEnvFile($envFile, $newKey) {
     $envContent = file_get_contents($envFile);
+    $keyPattern = '/^DATABASE_ENCODE_KEY=(?:(?:"(?:[^"\\\\\r\n]|\\\\[^\r\n])*"|\'[^\'\r\n]*\')(?=[ \t]*(?:#|\r?$))|[^\r\n]*?(?=[ \t]+#|[ \t]*\r?$))/m';
 
     // if DATABASE_ENCODE_KEY doesn't exist, then create the line and set it to the new key
-    if (!preg_match('/^DATABASE_ENCODE_KEY=".*"$/m', $envContent)) {
+    if (!preg_match($keyPattern, $envContent)) {
         $envContent .= "\nDATABASE_ENCODE_KEY=\"" . $newKey . "\"\n";
     }
     // otherwise, just replace DATABASE_ENCODE_KEY
     else {
-        $envContent = preg_replace('/^DATABASE_ENCODE_KEY=".*"$/m', 'DATABASE_ENCODE_KEY="' . $newKey . '"', $envContent);
+        $envContent = preg_replace($keyPattern, 'DATABASE_ENCODE_KEY="' . $newKey . '"', $envContent);
     }
 
     file_put_contents($envFile, $envContent);
