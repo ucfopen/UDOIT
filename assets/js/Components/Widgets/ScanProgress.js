@@ -31,7 +31,7 @@ export default function ScanProgress({ t, progress }) {
           ? { 'aria-valuenow': completed, 'aria-valuemin': 0, 'aria-valuemax': total }
           : {})}
       />
-      <p className="scan-progress__hint">{t('scan.progress.long_course')}</p>
+      <p className="scan-progress__hint subtext">{t('scan.progress.long_course')}</p>
     </div>
   )
 }

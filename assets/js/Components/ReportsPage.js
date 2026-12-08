@@ -8,6 +8,7 @@ import StatusPill from './Widgets/StatusPill'
 import ProgressIcon from './Icons/ProgressIcon'
 import PrintIcon from './Icons/PrintIcon'
 import RightArrowIcon from './Icons/RightArrowIcon'
+import SeverityIssueIcon from './Icons/SeverityIssueIcon'
 import SortIcon from './Icons/SortIcon'
 import './ReportsPage.css'
 import { ISSUE_FILTER } from '../Services/Constants'
@@ -331,8 +332,9 @@ export default function ReportsPage({
         </div>
       )}
       {reportsError && (
-        <div role="alert">
-          <p>{t('scan.error.history')}</p>
+        <div role="alert" className="w-100 flex-column justify-content-center align-items-center gap-2">
+          <div className="flex-row gap-2 align-items-center">
+            <SeverityIssueIcon className="icon-md udoit-issue" alt="" aria-hidden="true"/><p>{t('scan.error.history')}</p></div>
           <button className="btn-secondary" onClick={getReportHistory}>{t('scan.error.retry')}</button>
         </div>
       )}

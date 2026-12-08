@@ -38,17 +38,21 @@ export default function WelcomePage({
 
           <p>{t('welcome.description')}</p>
  
-          {scanState === 'loading' && <ScanProgress t={t} progress={scanProgress} />}
+          {scanState === 'loading' && (
+            <ScanProgress t={t} progress={scanProgress} />
+          )}
           {scanState === 'error' && (
-            <div role="alert">
+            <div role="alert" className="pt-1">
               <p>{t('scan.error.failed')}</p>
-              <button className="btn-secondary" onClick={retryScan}>{t('scan.error.retry')}</button>
+              <button className="btn-large btn-secondary mb-3" onClick={retryScan}>{t('scan.error.retry')}</button>
             </div>
           )}
           {scanState === 'success' && (
-            <div className="scanner-container w-100 flex-row justify-content-center align-items-center gap-2">
-              <CheckIcon className="icon-lg udoit-success" />
-              <div className="status-text">{t('welcome.label.scan_complete')}</div>
+            <div className="scanner-container w-100 flex-row justify-content-center align-items-center">
+              <div className="flex-row align-items-center gap-2 pb-3">
+                <CheckIcon className="icon-lg udoit-success" />
+                <div className="status-text">{t('welcome.label.scan_complete')}</div>
+              </div>
             </div>
           )}
 
