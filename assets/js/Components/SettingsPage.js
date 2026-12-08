@@ -178,9 +178,6 @@ export default function SettingsPage({
             </h2>
             <div className="subtext version-number">{t('welcome.version')} {instanceInfo.versionNumber}</div>
           </div>
-          {/* Replace the link below with the official UDOIT documentation site once it is available
-          <a href='https://ucfopen.github.io/udoit.info/' target='_blank' rel='noopener noreferrer'>{t('settings.label.about_udoit')}</a>*/}
-
           <a href='https://ucfopen.github.io/udoit.info/' target='_blank' rel='noopener noreferrer'>{t('settings.label.about_udoit')}</a>
           <a href='https://ucfopen.github.io/' target='_blank' rel='noopener noreferrer'>{t('settings.label.about_ucfopen')}</a>
         </div>
