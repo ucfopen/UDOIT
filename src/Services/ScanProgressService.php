@@ -5,6 +5,7 @@ namespace App\Services;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 
 /**
  * Progress is written separately from Doctrine's unit of work so polling
@@ -12,15 +13,17 @@ use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
  */
 class ScanProgressService
 {
+    // PostgreSQL advisory-lock namespace for course scans ("UDOI" in ASCII)
+    // The course ID is the second key, making locks for different courses different from each other.
+    private const POSTGRES_SCAN_LOCK_NAMESPACE = 0x55444F49;
+
     public function __construct(private Connection $connection) {}
 
     public function start(int $courseId): bool
     {
-        $mysqlLock = $this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform;
-        if ($mysqlLock && (int) $this->connection->fetchOne(
-            'SELECT GET_LOCK(?, 0)',
-            [$this->lockName($courseId)]
-        ) !== 1) {
+        $platform = $this->connection->getDatabasePlatform();
+        $usesAdvisoryLock = $platform instanceof AbstractMySQLPlatform || $platform instanceof PostgreSQLPlatform;
+        if ($usesAdvisoryLock && !$this->acquireLock($courseId)) {
             return false;
         }
 
@@ -32,18 +35,18 @@ class ScanProgressService
                 ]);
                 return true;
             } catch (UniqueConstraintViolationException $e) {
-                // The connection-scoped MySQL lock proves no other tracked
-                // scan is running, even if a crashed worker left a stale row.
-                $condition = $mysqlLock ? '' : " AND status <> 'running'";
+                // A connection-scoped lock allows recovery of a stale row
+                // left by a worker that lost its database connection
+                $condition = $usesAdvisoryLock ? '' : " AND status <> 'running'";
                 $updated = $this->connection->executeStatement(
                     "UPDATE scan_progress SET status = 'running', phase = 'fetching', completed = 0, total = 0, updated_at = ? WHERE course_id = ?" . $condition,
                     [gmdate('Y-m-d H:i:s'), $courseId]
                 );
-                return $mysqlLock || $updated === 1;
+                return $usesAdvisoryLock || $updated === 1;
             }
         } catch (\Throwable $e) {
-            if ($mysqlLock) {
-                $this->connection->fetchOne('SELECT RELEASE_LOCK(?)', [$this->lockName($courseId)]);
+            if ($usesAdvisoryLock) {
+                $this->releaseLock($courseId);
             }
             throw $e;
         }
@@ -64,9 +67,7 @@ class ScanProgressService
                 'status' => $status, 'updated_at' => gmdate('Y-m-d H:i:s'),
             ], ['course_id' => $courseId]);
         } finally {
-            if ($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
-                $this->connection->fetchOne('SELECT RELEASE_LOCK(?)', [$this->lockName($courseId)]);
-            }
+            $this->releaseLock($courseId);
         }
     }
 
@@ -81,5 +82,31 @@ class ScanProgressService
     private function lockName(int $courseId): string
     {
         return 'udoit_scan_' . substr(hash('sha256', $this->connection->getDatabase() . ':' . $courseId), 0, 48);
+    }
+
+    private function acquireLock(int $courseId): bool
+    {
+        if ($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            $result = $this->connection->fetchOne(
+                'SELECT pg_try_advisory_lock(CAST(? AS integer), CAST(? AS integer))',
+                [self::POSTGRES_SCAN_LOCK_NAMESPACE, $courseId]
+            );
+            return $result === true || $result === 1 || $result === '1' || $result === 't';
+        }
+
+        return (int) $this->connection->fetchOne('SELECT GET_LOCK(?, 0)', [$this->lockName($courseId)]) === 1;
+    }
+
+    private function releaseLock(int $courseId): void
+    {
+        $platform = $this->connection->getDatabasePlatform();
+        if ($platform instanceof PostgreSQLPlatform) {
+            $this->connection->fetchOne(
+                'SELECT pg_advisory_unlock(CAST(? AS integer), CAST(? AS integer))',
+                [self::POSTGRES_SCAN_LOCK_NAMESPACE, $courseId]
+            );
+        } elseif ($platform instanceof AbstractMySQLPlatform) {
+            $this->connection->fetchOne('SELECT RELEASE_LOCK(?)', [$this->lockName($courseId)]);
+        }
     }
 }
