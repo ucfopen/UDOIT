@@ -1386,7 +1386,6 @@ export default function ReviewFilesPage({
   useEffect(() => {
     // Runs when the component closes...
     return () => {
-      console.log("Clearing cached media...");
       clearCachedMedia();
     }
   }, [])
