@@ -16,20 +16,23 @@ class EqualAccessService {
     private function getSkipRules() {
         $backupRules = "
             html_lang_exists,
+            html_lang_valid,
             html_skipnav_exists,
             page_title_exists,
+            page_title_valid,
             skip_main_exists,
+            skip_main_described,
             style_highcontrast_visible,
             style_viewport_resizable,
             aria_accessiblename_exists,
-            aria_content_in_landmark, 
+            aria_content_in_landmark,
             aria_landmark_name_unique,
             a_target_warning,
+            download_keyboard_controllable,
             text_quoted_correctly
         ";
 
-        $skipRules = !empty($_ENV['EQUALACCESS_EXCLUDED_RULES']) ? $_ENV['EQUALACCESS_EXCLUDED_RULES'] : $backupRules;
-        $skipRules = explode(",", $skipRules);
+        $skipRules = explode(",", $backupRules);
         foreach ($skipRules as &$rule) {
             $rule = trim($rule);
         };
@@ -56,28 +59,31 @@ class EqualAccessService {
         $issues = array();
         $skipRules = $this->getSkipRules();
         
-        foreach ($json["results"] as $results) {
+        if (array_key_exists("results", $json)) {
+            
+          foreach ($json["results"] as $results) {
             $equalAccessRule = $results["ruleId"];
             $xpathQuery = $results["path"]["dom"];
             $metadata = null;
 
             // Check if the rule is one we skip.
             if (!in_array($equalAccessRule, $skipRules)) {
-                $reasonId = $results["reasonId"];
-                $message = $results["message"];
-                $messageArgs = $results["messageArgs"];
-                $value = $results["value"];
+              $reasonId = $results["reasonId"];
+              $message = $results["message"];
+              $messageArgs = $results["messageArgs"];
+              $value = $results["value"];
 
-                $metadata = $this->createMetadata($reasonId, $message, $messageArgs, $value);
-                
-                $issue = (object) [
-                  'isGeneric' => true,
-                  'scanRuleId' => $equalAccessRule,
-                  'xpath' => $xpathQuery,
-                  'metadata' => $metadata,
-                ];
-                array_push($issues, $issue);        
+              $metadata = $this->createMetadata($reasonId, $message, $messageArgs, $value);
+              
+              $issue = (object) [
+                'isGeneric' => true,
+                'scanRuleId' => $equalAccessRule,
+                'xpath' => $xpathQuery,
+                'metadata' => $metadata,
+              ];
+              array_push($issues, $issue);
             }
+          }
         }
         $report = (object) [
           'errors' => [],

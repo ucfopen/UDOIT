@@ -9,12 +9,14 @@ use App\Services\LmsApiService;
 use App\Services\LmsUserService;
 use App\Services\SessionService;
 use App\Services\UtilityService;
+use App\Services\InitialStateService;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Asset\Packages;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 class DashboardController extends AbstractController
 {
@@ -31,10 +33,15 @@ class DashboardController extends AbstractController
 
     private Packages $packages;
 
-    public function __construct(ManagerRegistry $doctrine, Packages $packages)
+    public function __construct (
+        ManagerRegistry $doctrine,
+        Packages $packages,
+        #[Autowire('%app.version%')] private readonly string $version
+    )
     {
         $this->doctrine = $doctrine;
         $this->packages = $packages;
+
     }
 
     #[Route('/dashboard', name: 'dashboard')]
@@ -82,7 +89,8 @@ class DashboardController extends AbstractController
     public function settingsApi(
         UtilityService $util,
         SessionService $sessionService,
-        LmsApiService $lmsApi
+        LmsApiService $lmsApi,
+        InitialStateService $initialStateService
     ): JsonResponse {
         $this->util = $util;
         $this->session = $sessionService->getSession();
@@ -102,9 +110,13 @@ class DashboardController extends AbstractController
 
         $course = $this->createOrUpdateCourse($user->getInstitution(), $lmsCourseId, $courseTitle);
 
+        $preferences = $initialStateService->getPreferences($user);
+
         return new JsonResponse([
-            'settings' => $this->getSettings($course),
-            'messages' => $this->util->getUnreadMessages(true),
+            'messages'     => $this->util->getUnreadMessages(true),
+            'preferences'  => $preferences,
+            'labels'       => $initialStateService->getLabels($preferences),
+            'instanceInfo' => $initialStateService->getInstanceInfo($user, $course),
         ]);
     }
 
@@ -121,7 +133,6 @@ class DashboardController extends AbstractController
         $lang = ($_ENV['DEFAULT_LANG'] ? $_ENV['DEFAULT_LANG'] : 'en');
         $lang = (!empty($metadata['lang'])) ? $metadata['lang'] : $lang;
         $lang = (array_key_exists("lang", $user->getRoles()) ? $user->getRoles()["lang"] : $lang);
-        $excludedRuleIds = (!empty($metadata['excludedRuleIds'])) ? $metadata['excludedRuleIds'] : '';
 
         $lms = $this->lmsApi->getLms();
 
@@ -133,11 +144,10 @@ class DashboardController extends AbstractController
             'roles' => $this->session->get('roles'),
             'language' => $lang,
             'labels' => (array) $this->util->getTranslation($lang),
-            'excludedRuleIds' => $excludedRuleIds,
             'contentTypes' => $lms->getContentTypes(),
             'backgroundColor' => !empty($_ENV['BACKGROUND_COLOR']) ? $_ENV['BACKGROUND_COLOR'] : '#ffffff',
             'textColor' => !empty($_ENV['TEXT_COLOR']) ? $_ENV['TEXT_COLOR'] : '#000000',
-            'versionNumber' => !empty($_ENV['VERSION_NUMBER']) ? $_ENV['VERSION_NUMBER'] : '',
+            'versionNumber' => $this->$version,
         ];
     }
 

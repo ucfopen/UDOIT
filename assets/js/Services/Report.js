@@ -1,4 +1,7 @@
 import * as Html from "./Html";
+import { ISSUE_STATE, MEDIA_FILE_TYPES, VALID_IMAGE_TAGS } from "./Constants";
+import { groupListIssues } from './Lists' 
+import { formNames, formNameFromRule } from './Ufixit'
 
 /** With all of the data inconsistency between the old and new issues, we need to double-check some things:
  *    1. If the issue is ACTIVE (found in the scan) but should be ignored, either because of the old
@@ -12,6 +15,44 @@ import * as Html from "./Html";
  *    3. To avoid confusion, once we take data out of the database, we are formatting the issue object with more
  *      understandable fields: xpath, sourceHtml, and newHtml.
  **/
+
+const checkAriaHiddenNontabbable = (issue, element, parsedDocument) => {
+  // This issue looks to see if the element is in a working toggle, like an accordion.
+  // I will assume that if the toggle-able element has an id, and another element has
+  // the matching `aria-controls` attribute, then this one is fine.
+  let ariaHiddenParentElement = element.closest('[aria-hidden="true"]');
+  if (!ariaHiddenParentElement) {
+    return false;
+  }
+
+  let hiddenElementId = Html.getAttribute(ariaHiddenParentElement, 'id');
+  if (hiddenElementId) {
+    // If another element controls the element with the `aria-hidden` attribute, ignore this error.
+    if (parsedDocument.querySelector(`[aria-controls="${hiddenElementId}"]`)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+const checkAriaRoleValid = (issue, element) => {
+  const tagName = Html.getTagName(element)?.toLowerCase();
+  if (VALID_IMAGE_TAGS.includes(tagName)) {
+    issue.scanRuleId = "img_alt_valid";
+  }
+  return false;
+}
+
+const checkElementTabbableVisible = (issue, element) => {
+  const tagName = Html.getTagName(element)?.toLowerCase();
+  if (tagName === "a") {
+    issue.scanRuleId = "a_text_purpose";
+  } else if (tagName === "area") {
+    issue.scanRuleId = "area_alt_exists";
+  }
+  return false;
+}
 
 const checkTextBlockHeading = (issue, element) => {
   let issueIgnored = false;
@@ -52,6 +93,26 @@ const checkStyleColorMisuse = (issue, element) => {
 
   return false;
 };
+
+const checkTableHeadersRelated = (issue, element) => {
+  let parentTable = element.closest('table');
+  if (parentTable) {
+    issue.xpath = Html.findXpathFromElement(parentTable);
+    issue.sourceHtml = Html.toString(parentTable);
+  }
+  return false;
+}
+
+const checkTableLayoutLinearized = (issue, element) => {
+  const tagName = Html.getTagName(element)?.toLowerCase();
+  if (tagName === 'table') {
+    // If the table only has one cell, there is nothing to linearize.
+    if (element.rows?.length === 1 && element.rows[0].cells?.length === 1) {
+      return true;
+    }
+  }
+  return false;
+}
 
 const checkTextContrastSufficient = (issue, element, parsedDocument) => {
   if (!element || !parsedDocument) {
@@ -101,7 +162,7 @@ const checkTextContrastSufficient = (issue, element, parsedDocument) => {
 
   // Find ancestors
   const bgAncestor = findBgAncestor(element);
-  const textAncestor = findTextAncestor(element);
+  const textAncestor = element;
 
   // Set the issue's xpath and sourceHtml to the background color element
   if (bgAncestor) {
@@ -118,7 +179,7 @@ const checkTextContrastSufficient = (issue, element, parsedDocument) => {
       while (current && current !== from) {
         let tagName = current.tagName.toLowerCase();
         let siblings = Array.from(current.parentNode.children).filter(
-          (sibling) => sibling.tagName.toLowerCase() === tagName,
+          (sibling) => sibling.tagName.toLowerCase() === tagName
         );
         let index = siblings.indexOf(current) + 1;
         path.unshift(`${tagName}[${index}]`);
@@ -160,14 +221,24 @@ const checkImgAltBackground = (issue, element) => {
 };
 
 const runCustomChecks = (issue, element, parsedDocument = null) => {
-  if (issue.scanRuleId === "style_color_misuse") {
+  if (issue.scanRuleId === "aria_hidden_nontabbable") {
+    return checkAriaHiddenNontabbable(issue, element, parsedDocument);
+  } else if (issue.scanRuleId === "aria_role_valid") {
+    return checkAriaRoleValid(issue, element);
+  } else if (issue.scanRuleId === "element_tabbable_visible") {
+    return checkElementTabbableVisible(issue, element);
+  } else if (issue.scanRuleId === "img_alt_background") {
+    return checkImgAltBackground(issue, element);
+  } else if (issue.scanRuleId === "style_color_misuse") {
     return checkStyleColorMisuse(issue, element);
+  } else if (issue.scanRuleId === "table_headers_related") {
+    return checkTableHeadersRelated(issue, element);
+  } else if (issue.scanRuleId === "table_layout_linearized") {
+    return checkTableLayoutLinearized(issue, element);
   } else if (issue.scanRuleId === "text_block_heading") {
     return checkTextBlockHeading(issue, element);
   } else if (issue.scanRuleId === "text_contrast_sufficient") {
     return checkTextContrastSufficient(issue, element, parsedDocument);
-  } else if (issue.scanRuleId === "img_alt_background") {
-    return checkImgAltBackground(issue, element);
   }
   return false;
 };
@@ -268,7 +339,7 @@ const getReferenceFromSection = (contentSections, sectionId) => {
   return sectionReference;
 };
 
-export function analyzeReport(report, ISSUE_STATE) {
+export function analyzeReport(report) {
   let tempReport = {
     contentFixed: report.contentFixed || 0,
     contentResolved: report.contentResolved || 0,
@@ -297,49 +368,82 @@ export function analyzeReport(report, ISSUE_STATE) {
   let sessionFiles = {};
   let currentTime = new Date();
   let millisecondsInADay = 86400000; // 1000 * 60 * 60 * 24
+  let tempContentResolved = 0;
 
-  const parser = new DOMParser();
-  const fileReferences = {};
+  const parser = new DOMParser()
+  const fileReferences = {}
+  const mediaReferences = {}
+  const fileUrlPattern = /\/files\/(\d+)/
+  const mediaFileUrlPattern = /\/media_attachments_iframe\/(\d+)/
 
   // Parse every document only once. Not every content item will have issues, but we need to parse each one anyway
   // so we can scan them for references to course files.
   Object.values(report.contentItems).forEach((contentItem) => {
-    contentItem.sections = getSectionsFromContentItem(
-      report.contentSections,
-      contentItem,
-    );
-    if (contentItem.body) {
-      let tempBody = parser.parseFromString(contentItem.body, "text/html");
+    contentItem.sections = getSectionsFromContentItem(report.contentSections, contentItem)
+    if(contentItem.body) {
+      let contentItemReference = {
+        contentItemId: contentItem.id,
+        contentItemBody: contentItem.body,
+        contentItemTitle: contentItem.title,
+        contentItemUrl: contentItem.url,
+        contentItemLmsId: contentItem.lmsContentId,
+        contentType: contentItem.contentType
+      };
 
-      // Get all of the links to files in the content item.
-      let links = tempBody.getElementsByTagName("a");
-      const fileUrlPattern = /\/files\/(\d+)/;
-      for (let i = 0; i < links.length; i++) {
+      let tempBody = parser.parseFromString(contentItem.body, 'text/html');
+
+      // Get all of the links to files in the content item. Links can be to any file, INCLUDING media files.
+      let links = tempBody.getElementsByTagName('a')
+
+      for(let i = 0; i < links.length; i++) {
         let link = links[i];
-        let href = link.getAttribute("href");
-        if (href) {
-          let match = href.match(fileUrlPattern);
-          if (match && match[1]) {
-            let fileId = match[1];
-            if (!fileReferences[fileId]) {
+        let href = link.getAttribute('href');
+        if(href) {
+          let fileMatch = href.match(fileUrlPattern);
+          if(fileMatch && fileMatch[1]) {
+            let fileId = fileMatch[1];
+            if(!fileReferences[fileId]) {
               fileReferences[fileId] = [];
             }
-            fileReferences[fileId].push({
-              contentItemId: contentItem.id,
-              contentItemBody: contentItem.body,
-              contentItemTitle: contentItem.title,
-              contentItemUrl: contentItem.url,
-              contentItemLmsId: contentItem.lmsContentId,
-              contentType: contentItem.contentType,
-            });
+            fileReferences[fileId].push(contentItemReference);
+          }
+          let mediaMatch = href.match(mediaFileUrlPattern);
+          if(mediaMatch && mediaMatch[1]) {
+            let mediaId = mediaMatch[1];
+            if (!mediaReferences[mediaId]) {
+              mediaReferences[mediaId] = [];
+            }
+            mediaReferences[mediaId].push(contentItemReference);
           }
         }
       }
 
+      // Get all of the iframes with media files (audio, video) in the content item.
+      // <source> elements are used in native <video> and <audio> elements. I haven't gotten them to
+      // work in Canvas, but best to account for them being used here.
+      let mediaLinks = tempBody.querySelectorAll("iframe, source");
+
+      for (let i = 0; i < mediaLinks.length; i++) {
+        let mediaLink = mediaLinks[i];
+        let src = mediaLink.getAttribute('src');
+        if (src) {
+          let mediaMatch = src.match(mediaFileUrlPattern);
+          if (mediaMatch && mediaMatch[1]) {
+            let mediaId = mediaMatch[1];
+            if (!mediaReferences[mediaId]) {
+              mediaReferences[mediaId] = [];
+            }
+            mediaReferences[mediaId].push(contentItemReference);
+          }
+        }
+      }
+      
       parsedDocuments[contentItem.id] = tempBody;
       usedContentItems[contentItem.id] = contentItem;
     }
   });
+
+  let contentItemXpathForm = {};
 
   report.issues.forEach((issue) => {
     // By default, we assume the issue is included in the final report.
@@ -381,6 +485,27 @@ export function analyzeReport(report, ISSUE_STATE) {
           // If we can't find the element in the content item body, we have to ignore the issue.
           issueIgnored = true;
         }
+
+        // Lastly, if the same ContentItem + XPath is already an issue FOR THE SAME FORM, then ignore.
+        if (!contentItemXpathForm[contentItemId]) {
+          contentItemXpathForm[contentItemId] = {};
+        }
+        if (!contentItemXpathForm[contentItemId][issue.xpath]) {
+          contentItemXpathForm[contentItemId][issue.xpath] = [];
+        }
+
+        // The Review-Only form instead uses the scan rule to check for duplicates.
+        let formName = formNameFromRule(issue.scanRuleId);
+        if (formName === formNames.REVIEW_ONLY) {
+          formName = issue.scanRuleId;
+        }
+
+        if (contentItemXpathForm[contentItemId][issue.xpath].includes(formName)) {
+          issueIgnored = true;
+        }
+        else {
+          contentItemXpathForm[contentItemId][issue.xpath].push(formName);
+        }
       }
     } else {
       if (issue.fixedOn) {
@@ -395,12 +520,26 @@ export function analyzeReport(report, ISSUE_STATE) {
     if (!issueIgnored) {
       activeIssues.push(issue);
 
-      if (issue.type === "error") {
-        scanCounts.errors += 1;
-      } else if (issue.type === "potential") {
-        scanCounts.potentials += 1;
-      } else if (issue.type === "suggestion") {
-        scanCounts.suggestions += 1;
+      if(issue.status === 0) {
+        if(issue.type === 'error') {
+          scanCounts.errors += 1
+        }
+        else if(issue.type === 'potential') {
+          scanCounts.potentials += 1
+        }
+        else if(issue.type === 'suggestion') {
+          scanCounts.suggestions += 1
+        }
+
+        if(!(issue.scanRuleId in scanRules)) {
+          scanRules[issue.scanRuleId] = 1
+        }
+        else {
+          scanRules[issue.scanRuleId] += 1
+        }
+      }
+      else {
+        tempContentResolved += 1
       }
 
       if (
@@ -409,12 +548,6 @@ export function analyzeReport(report, ISSUE_STATE) {
       ) {
         usedContentItems[issue.contentItemId] =
           report.contentItems[issue.contentItemId];
-      }
-
-      if (!(issue.scanRuleId in scanRules)) {
-        scanRules[issue.scanRuleId] = 1;
-      } else {
-        scanRules[issue.scanRuleId] += 1;
       }
     } else {
       ignoredIssues.push(issue);
@@ -428,10 +561,18 @@ export function analyzeReport(report, ISSUE_STATE) {
   // references (like when the file is linked in the modules directly).
   const lmsIdToFileMap = {};
   report.files.forEach((file) => {
-    file.references = fileReferences[parseInt(file.lmsFileId)] || [];
-    const sectionRefs = getSectionsFromFile(report.contentSections, file);
-    file.sectionRefs = sectionRefs ? sectionRefs : [];
-  });
+    // Check file type to assign proper reference
+    if (MEDIA_FILE_TYPES.includes(file.fileType)) {
+      file.references = mediaReferences[parseInt(file.lmsFileId)] || []
+      const sectionRefs = getSectionsFromFile(report.contentSections, file)
+      file.sectionRefs = sectionRefs ? sectionRefs: []
+    } 
+    else {
+      file.references = fileReferences[parseInt(file.lmsFileId)] || []
+      const sectionRefs =  getSectionsFromFile(report.contentSections, file)
+      file.sectionRefs = sectionRefs ? sectionRefs : []
+    }
+  })
 
   let tempFilesReviewed = 0;
   Object.values(report.files).forEach((file) => {
@@ -461,17 +602,21 @@ export function analyzeReport(report, ISSUE_STATE) {
           : ISSUE_STATE.RESOLVED;
       }
     }
-  });
+  })
+  scanCounts.resolved = tempContentResolved
 
-  tempReport.issues = activeIssues;
-  tempReport.ignoredIssues = ignoredIssues;
-  tempReport.scanCounts = scanCounts;
-  tempReport.scanRules = scanRules;
-  tempReport.files = { ...report.files };
-  tempReport.contentItems = usedContentItems;
-  tempReport.sessionIssues = sessionIssues;
-  tempReport.sessionFiles = sessionFiles;
-  tempReport.filesReviewed = tempFilesReviewed;
+  
+  activeIssues = groupListIssues(activeIssues, parsedDocuments);
+  
+  tempReport.issues = activeIssues
+  tempReport.scanCounts = scanCounts
+  tempReport.scanRules = scanRules
+  tempReport.files = {...report.files}
+  tempReport.contentItems = usedContentItems
+  tempReport.sessionIssues = sessionIssues
+  tempReport.sessionFiles = sessionFiles
+  tempReport.filesReviewed = tempFilesReviewed
+  tempReport.contentHandled = tempContentResolved
 
-  return tempReport;
+  return tempReport
 }

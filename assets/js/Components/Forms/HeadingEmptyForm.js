@@ -3,10 +3,10 @@ import RadioSelector from '../Widgets/RadioSelector'
 import OptionFeedback from '../Widgets/OptionFeedback'
 import * as Html from '../../Services/Html'
 import * as Text from '../../Services/Text'
+import { UFIXIT_OPTIONS } from '../../Services/Constants'
 
 export default function HeadingEmptyForm({
   t,
-  settings,
   activeIssue,
   isDisabled,
   handleActiveIssue,
@@ -17,70 +17,80 @@ export default function HeadingEmptyForm({
 }) {
 
   const FORM_OPTIONS = {
-    ADD_TEXT: settings.UFIXIT_OPTIONS.ADD_TEXT,
-    DELETE_HEADING: settings.UFIXIT_OPTIONS.DELETE_ELEMENT,
-    MARK_AS_REVIEWED: settings.UFIXIT_OPTIONS.MARK_AS_REVIEWED
+    ADD_TEXT: UFIXIT_OPTIONS.ADD_TEXT,
+    DELETE_HEADING: UFIXIT_OPTIONS.DELETE_ELEMENT,
+    REPLACE_WITH_PARAGRAPH: UFIXIT_OPTIONS.SELECT_TAG
   }
 
   const [textInputValue, setTextInputValue] = useState('')
 
   useEffect(() => {
-    if (activeIssue) {
-      const html = Html.getIssueHtml(activeIssue)
-      const element = Html.toElement(html)
+    if (!activeIssue) {
+      return
+    }
 
-      const initialText = (element ? element.innerText : '')
-      const deleted = (!activeIssue.newHtml && (activeIssue.status === 1))
-      const reviewed = activeIssue.newHtml && (activeIssue.status === 2 || activeIssue.status === 3)
+    const html = Html.getIssueHtml(activeIssue)
+    const element = Html.toElement(html)
 
+    const initialText = (element ? element.innerText : '')
+    setTextInputValue(initialText)
+
+    const fixed = activeIssue.newHtml && activeIssue.status > 0;
+    const deleted = !activeIssue.newHtml
+    const headingReplaced = element?.tagName?.toLowerCase() === 'p';
+    let startingOption = ''
+
+    if (fixed) {
       if (deleted) {
-        setActiveOption(FORM_OPTIONS.DELETE_HEADING)
+        startingOption = FORM_OPTIONS.DELETE_HEADING
       }
-      else if (reviewed) {
-        setActiveOption(FORM_OPTIONS.MARK_AS_REVIEWED)
+      else if (headingReplaced) {
+        startingOption = FORM_OPTIONS.REPLACE_WITH_PARAGRAPH
       }
       else if (initialText !== '') {
-        setActiveOption(FORM_OPTIONS.ADD_TEXT)
+        startingOption = FORM_OPTIONS.ADD_TEXT
       }
-      else {
-        setActiveOption('')
-      }
-
-      setTextInputValue(initialText)
     }
+    handleOptionChange(startingOption)
     setFormErrors([])
   }, [activeIssue])
 
   useEffect(() => {
     updateHtmlContent()
     checkFormErrors()
-  }, [activeOption, textInputValue])
+  }, [textInputValue])
 
-  const updateHtmlContent = () => {
-    let issue = activeIssue
-    issue.isModified = true 
-
-    if (activeOption === FORM_OPTIONS.MARK_AS_REVIEWED) {
-      issue.newHtml = issue.initialHtml
-    }
-    else if (activeOption === FORM_OPTIONS.DELETE_HEADING) {
-      issue.newHtml = ''
-    }
-    else {
-      const html = Html.getIssueHtml(activeIssue)
-      issue.newHtml = Html.toString(Html.setInnerText(html, textInputValue))
-    }
-
-    handleActiveIssue(issue)
+  const handleOptionChange = (option) => {
+    updateHtmlContent(option)
+    checkFormErrors(option)
+    setActiveOption(option)
   }
 
-  const checkFormErrors = () => {
+  const updateHtmlContent = (optionOverride = activeOption) => {
+    let issue = activeIssue
+    let baseHtml = issue.sourceHtml;
+
+    if (optionOverride === FORM_OPTIONS.DELETE_HEADING) {
+      issue.newHtml = ''
+    } 
+    else if (optionOverride === FORM_OPTIONS.REPLACE_WITH_PARAGRAPH) {
+      issue.newHtml = '<p>&nbsp;</p>'
+    }
+    else {
+      issue.newHtml = Html.toString(Html.setInnerText(baseHtml, textInputValue))
+    }
+
+    handleActiveIssue(issue, optionOverride)
+  }
+
+  const checkFormErrors = (optionOverride = activeOption) => {
     let tempErrors = {
       [FORM_OPTIONS.ADD_TEXT]: [],
       [FORM_OPTIONS.DELETE_HEADING]: [],
+      [FORM_OPTIONS.REPLACE_WITH_PARAGRAPH]: [],
     }
     
-    if (activeOption === FORM_OPTIONS.ADD_TEXT) {
+    if (optionOverride === FORM_OPTIONS.ADD_TEXT) {
       if(Text.isTextEmpty(textInputValue)) {
         tempErrors[FORM_OPTIONS.ADD_TEXT].push({ text: t('form.heading_empty.msg.text_empty'), type: 'error' })
       }
@@ -95,56 +105,69 @@ export default function HeadingEmptyForm({
 
   return (
     <>
-      {/* OPTION 1: Add text. ID: "ADD_TEXT" */}
+      {/* OPTION 1: Replace with an empty paragraph. ID: "REPLACE_WITH_PARAGRAPH" */}
+      <div className={`resolve-option ${activeOption === FORM_OPTIONS.REPLACE_WITH_PARAGRAPH ? 'selected' : ''}`}>
+        <RadioSelector
+          activeOption={activeOption}
+          isDisabled={isDisabled}
+          setActiveOption={handleOptionChange}
+          option={FORM_OPTIONS.REPLACE_WITH_PARAGRAPH}
+          labelText = {t('form.heading_empty.decision.replace')}
+        />
+        {activeOption === FORM_OPTIONS.REPLACE_WITH_PARAGRAPH && (
+          <OptionFeedback
+            t={t}
+            feedbackArray={formErrors[FORM_OPTIONS.REPLACE_WITH_PARAGRAPH]}
+          />
+        )}
+      </div>
+
+      {/* OPTION 2: Add text. ID: "ADD_TEXT" */}
       <div className={`resolve-option ${activeOption === FORM_OPTIONS.ADD_TEXT ? 'selected' : ''}`}>
         <RadioSelector
           activeOption={activeOption}
           isDisabled={isDisabled}
-          setActiveOption={setActiveOption}
+          setActiveOption={handleOptionChange}
           option={FORM_OPTIONS.ADD_TEXT}
           labelId = 'add-text-label'
-          labelText = {t('form.heading_empty.label.text')}
-          />
+          labelText = {t('form.heading_empty.decision.text')}
+        />
         {activeOption === FORM_OPTIONS.ADD_TEXT && (
           <>
+          <label>
+            <div className="">{t('form.heading_empty.label.text')}</div>
             <input
-              aria-labelledby="add-text-label"
-              name="linkTextInput"
-              id="linkTextInput"
               className="w-100"
               type="text"
               value={textInputValue}
               onChange={handleInput}
               tabIndex="0"
-              disabled={isDisabled} />
-            <OptionFeedback feedbackArray={formErrors[FORM_OPTIONS.ADD_TEXT]} />
+              disabled={isDisabled}
+            />
+          </label>
+            <OptionFeedback
+              t={t}
+              feedbackArray={formErrors[FORM_OPTIONS.ADD_TEXT]}
+            />
           </>
         )}
       </div>
-      
-      {/* OPTION 2: Delete Heading. ID: "DELETE_HEADING" */}
+
+      {/* OPTION 3: Delete Heading. ID: "DELETE_HEADING" */}
       <div className={`resolve-option ${activeOption === FORM_OPTIONS.DELETE_HEADING ? 'selected' : ''}`}>
         <RadioSelector
           activeOption={activeOption}
           isDisabled={isDisabled}
-          setActiveOption={setActiveOption}
+          setActiveOption={handleOptionChange}
           option={FORM_OPTIONS.DELETE_HEADING}
-          labelText = {t('form.heading_empty.label.remove_heading')}
-          />
+          labelText = {t('form.heading_empty.decision.delete')}
+        />
         {activeOption === FORM_OPTIONS.DELETE_HEADING && (
-          <OptionFeedback feedbackArray={formErrors[FORM_OPTIONS.DELETE_HEADING]} />
-        )}
-      </div>
-      
-      {/* OPTION 3: Mark as Reviewed. ID: "MARK_AS_REVIEWED" */}
-      <div className={`resolve-option ${activeOption === FORM_OPTIONS.MARK_AS_REVIEWED ? 'selected' : ''}`}>
-        <RadioSelector
-          activeOption={activeOption}
-          isDisabled={isDisabled}
-          setActiveOption={setActiveOption}
-          option={FORM_OPTIONS.MARK_AS_REVIEWED}
-          labelText = {t('fix.label.no_changes')}
+          <OptionFeedback
+            t={t}
+            feedbackArray={formErrors[FORM_OPTIONS.DELETE_HEADING]}
           />
+        )}
       </div>
     </>
   )

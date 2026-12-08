@@ -3,10 +3,10 @@ import RadioSelector from '../Widgets/RadioSelector'
 import OptionFeedback from '../Widgets/OptionFeedback'
 import * as Html from '../../Services/Html'
 import * as Text from '../../Services/Text'
+import { UFIXIT_OPTIONS } from '../../Services/Constants'
 
 export default function TableCaptionForm({
   t,
-  settings,
   activeIssue,
   isDisabled,
   handleActiveIssue,
@@ -17,38 +17,37 @@ export default function TableCaptionForm({
  }) {
   
   const FORM_OPTIONS = {
-    ADD_TEXT: settings.UFIXIT_OPTIONS.ADD_TEXT,
-    DELETE_CAPTION: settings.UFIXIT_OPTIONS.DELETE_ELEMENT,
-    MARK_AS_REVIEWED: settings.UFIXIT_OPTIONS.MARK_AS_REVIEWED
+    ADD_TEXT: UFIXIT_OPTIONS.ADD_TEXT,
+    DELETE_ELEMENT: UFIXIT_OPTIONS.DELETE_ELEMENT
   }
 
   const [textInputValue, setTextInputValue] = useState('')
 
   useEffect(() => {
-    if (activeIssue) {
-      const html = Html.getIssueHtml(activeIssue)
-      const element = Html.toElement(html)
-      const initialText = (element ? element.innerText : '')
-      
-      const deleted = (!activeIssue.newHtml && (activeIssue.status === 1))
-      const reviewed = activeIssue.newHtml && (activeIssue.status === 2 || activeIssue.status === 3)
+    if(!activeIssue){
+      return
+    }
+    
+    const html = Html.getIssueHtml(activeIssue)
+    const element = Html.toElement(html)
+    const initialText = (element ? element.innerText : '')
+    setTextInputValue(initialText)
+    setFormErrors([])
 
+    const fixed = activeIssue.status > 0;
+    const deleted = !activeIssue.newHtml
+    let startingOption = ''
+
+    if (fixed) {
       if (deleted) {
-        setActiveOption(FORM_OPTIONS.DELETE_CAPTION)
-      }
-      else if (reviewed) {
-        setActiveOption(FORM_OPTIONS.MARK_AS_REVIEWED)
+        startingOption = FORM_OPTIONS.DELETE_ELEMENT
       }
       else if (initialText !== '') {
-        setActiveOption(FORM_OPTIONS.ADD_TEXT)
+        startingOption = FORM_OPTIONS.ADD_TEXT
       }
-      else {
-        setActiveOption('')
-      }
-
-      setTextInputValue(initialText)
     }
-    setFormErrors([])
+    setActiveOption(startingOption)
+
   }, [activeIssue])
 
   useEffect(() => {
@@ -58,17 +57,14 @@ export default function TableCaptionForm({
 
   const updateHtmlContent = () => {
     let issue = activeIssue
-    issue.isModified = true
 
-    if (activeOption === FORM_OPTIONS.ADD_TEXT) {
-      const element = Html.toElement(Html.getIssueHtml(activeIssue))
+    if (activeOption === FORM_OPTIONS.DELETE_ELEMENT) {
+      issue.newHtml = '';
+    }
+    else if (activeOption === FORM_OPTIONS.ADD_TEXT) {
+      const html = Html.getIssueHtml(issue)
+      let element = Html.toElement(html)
       issue.newHtml = Html.toString(Html.setInnerText(element, textInputValue))
-    }
-    else if(activeOption === FORM_OPTIONS.DELETE_CAPTION) {
-      issue.newHtml = ''
-    }
-    else if (activeOption === FORM_OPTIONS.MARK_AS_REVIEWED) {
-      issue.newHtml = issue.initialHtml
     }
 
     handleActiveIssue(issue)
@@ -96,7 +92,7 @@ export default function TableCaptionForm({
 
   return (
     <>
-      {/* OPTION 1: Add text. ID: "ADD_TEXT" */}
+      {/* OPTION 1: Add descriptive caption. ID: "ADD_TEXT" */}
       <div className={`resolve-option ${activeOption === FORM_OPTIONS.ADD_TEXT ? 'selected' : ''}`}>
         <RadioSelector
           activeOption={activeOption}
@@ -118,32 +114,29 @@ export default function TableCaptionForm({
               value={textInputValue}
               onChange={handleInput}
               tabIndex="0"
-              disabled={isDisabled} />
-            <OptionFeedback feedbackArray={formErrors[FORM_OPTIONS.ADD_TEXT]} />
+              disabled={isDisabled}
+            />
+            <OptionFeedback
+              t={t}
+              feedbackArray={formErrors[FORM_OPTIONS.ADD_TEXT]}
+            />
           </>
         )}
       </div>
 
-      {/* OPTION 2: Delete Link. ID: "DELETE_CAPTION" */}
-      <div className={`resolve-option ${activeOption === FORM_OPTIONS.DELETE_CAPTION ? 'selected' : ''}`}>
+      {/* OPTION 2: Delete Caption. ID: "DELETE_ELEMENT" */}
+      <div className={`resolve-option ${activeOption === FORM_OPTIONS.DELETE_ELEMENT ? 'selected' : ''}`}>
         <RadioSelector
           activeOption={activeOption}
           isDisabled={isDisabled}
           setActiveOption={setActiveOption}
-          option={FORM_OPTIONS.DELETE_CAPTION}
+          option={FORM_OPTIONS.DELETE_ELEMENT}
           labelText = {t('form.table_caption.label.remove_caption')}
-          />
-      </div>
+        />
 
-      {/* OPTION 3: Mark as Reviewed. ID: "MARK_AS_REVIEWED" */}
-      <div className={`resolve-option ${activeOption === FORM_OPTIONS.MARK_AS_REVIEWED ? 'selected' : ''}`}>
-        <RadioSelector
-          activeOption={activeOption}
-          isDisabled={isDisabled}
-          setActiveOption={setActiveOption}
-          option={FORM_OPTIONS.MARK_AS_REVIEWED}
-          labelText = {t('fix.label.no_changes')}
-          />
+        {activeOption === FORM_OPTIONS.DELETE_ELEMENT && (
+          <div className="subtext">{t('form.table_caption.label.remove_caption_desc')}</div>
+        )}
       </div>
     </>
   )
