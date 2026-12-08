@@ -74,7 +74,8 @@ class SyncController extends ApiController
             }
 
             if (!$progress->start($course->getId())) {
-                throw new \Exception('msg.course_scanning');
+                $response->setData(['scanInProgress' => true]);
+                return new JsonResponse($response);
             }
             $started = true;
             // Native PHP sessions otherwise hold a lock for the entire scan,
@@ -82,6 +83,9 @@ class SyncController extends ApiController
             if ($request->hasSession() && $request->getSession()->isStarted()) {
                 $request->getSession()->save();
             }
+            // A refresh closes the original browser request; let the scan
+            // finish so the new page can follow its status and load the report.
+            ignore_user_abort(true);
             $lmsFetch->refreshLmsContent($course, $user, $force, function ($phase, $completed, $total) use ($progress, $course) {
                 $progress->update($course->getId(), $phase, $completed, $total);
             });
@@ -144,7 +148,10 @@ class SyncController extends ApiController
             return new JsonResponse(['error' => 'msg.no_permissions'], 403);
         }
 
-        $response = new JsonResponse($progress->get($course->getId()));
+        $active = $progress->isActive($course->getId());
+        $status = $progress->get($course->getId());
+        $status['active'] = $active;
+        $response = new JsonResponse($status);
         $response->headers->set('Cache-Control', 'no-store, private');
         return $response;
     }

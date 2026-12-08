@@ -38,7 +38,7 @@ export default function WelcomePage({
 
           <p>{t('welcome.description')}</p>
  
-          {scanState === 'loading' && (
+          {(scanState === 'loading' || scanState === 'following') && (
             <ScanProgress t={t} progress={scanProgress} />
           )}
           {scanState === 'error' && (

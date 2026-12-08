@@ -307,6 +307,10 @@ export default function App(initialData) {
       const response = await (force ? fullRescan() : scanCourse());
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
+      if (data.data?.scanInProgress) {
+        setScanState("following");
+        return;
+      }
       handleNewReport(data);
     } catch (error) {
       console.error("Error scanning course:", error);
@@ -375,16 +379,45 @@ export default function App(initialData) {
   }, [initialData.report, scanCourse]);
 
   useEffect(() => {
-    if (scanState !== "loading") return;
+    if (scanState !== "loading" && scanState !== "following") return;
     let active = true;
+    let polling = false;
+    let failures = 0;
     const poll = async () => {
+      if (polling) return;
+      polling = true;
       try {
         const response = await api.getScanStatus(instanceInfo.course.id);
-        if (!response.ok) return;
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
-        if (active && data.status === "running") setScanProgress(data);
+        if (!active) return;
+        if (!["idle", "running", "complete", "failed"].includes(data.status)) {
+          throw new Error("Invalid scan status");
+        }
+        if (data.status === "running") setScanProgress(data);
+        if (scanState === "following") {
+          if (data.active === true) {
+            failures = 0;
+            return;
+          }
+          if (data.status === "complete") {
+            const reportResponse = await api.getReport();
+            if (!reportResponse.ok) throw new Error(`HTTP ${reportResponse.status}`);
+            const reportData = await reportResponse.json();
+            if (active) handleNewReport(reportData);
+          } else if (data.status === "failed" || data.active === false) {
+            throw new Error("The scan did not complete");
+          }
+        }
+        failures = 0;
       } catch (error) {
-        // The scan request itself remains authoritative if polling fails.
+        if (active && scanState === "following" && ++failures >= 3) {
+          console.error("Error following course scan:", error);
+          setScanState("error");
+          setSyncComplete(true);
+        }
+      } finally {
+        polling = false;
       }
     };
     poll();

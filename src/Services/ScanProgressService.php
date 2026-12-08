@@ -79,6 +79,23 @@ class ScanProgressService
         ) ?: ['status' => 'idle'];
     }
 
+    /** Returns null on platforms without connection-scoped scan locks. */
+    public function isActive(int $courseId): ?bool
+    {
+        $platform = $this->connection->getDatabasePlatform();
+        if ($platform instanceof AbstractMySQLPlatform) {
+            return $this->connection->fetchOne('SELECT IS_USED_LOCK(?)', [$this->lockName($courseId)]) !== null;
+        }
+        if ($platform instanceof PostgreSQLPlatform) {
+            $result = $this->connection->fetchOne(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND classid = CAST(? AS oid) AND objid = CAST(? AS oid) AND objsubid = 2 AND granted)",
+                [self::POSTGRES_SCAN_LOCK_NAMESPACE, $courseId]
+            );
+            return $result === true || $result === 1 || $result === '1' || $result === 't';
+        }
+        return null;
+    }
+
     private function lockName(int $courseId): string
     {
         return 'udoit_scan_' . substr(hash('sha256', $this->connection->getDatabase() . ':' . $courseId), 0, 48);
