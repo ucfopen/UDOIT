@@ -68,6 +68,9 @@ UDOIT stores configuration variables in a `.env` file. To create it:
    	- `BACKGROUND_COLOR`: The default background color of Canvas pages. If your institution uses a custom theme, make sure it matches here.
    	- `TEXT_COLOR`: The default text color of Canvas pages. If your institution uses a custom theme, make sure it matches here.
 
+    **Encryption**
+    - `DATABASE_ENCODE_KEY`: UDOIT encrypts your API keys within the database using this key. You will need to generate a key that will be used for encryption using the `create-key` script, explained further below.
+
 ## Installation
 
 ### Option 1: Docker
@@ -87,7 +90,20 @@ UDOIT uses Composer to install PHP dependencies. Running the following command w
 ```
 
 *Note: This may take a while to fully initiate. This is normal.*
-#### 4. Set Up Database
+
+#### 4. Create the encryption key
+Once the containers are initialized, run the following command:
+
+```
+    make create-key
+```
+This will generate an encryption key that is used during encryption and decryption of sensitive API keys in the database.
+
+You **must** generate a key, otherwise UDOIT will not start correctly.
+
+If you're an existing user of UDOIT and you need to rotate your keys (such as in cases where you believe your keys may have been compromised), please visit the [Rotating Keys](https://github.com/ucfopen/UDOIT/wiki/Rotating-Keys) page in the UDOIT wiki for more information.
+
+#### 5. Set Up Database
 
 The following command applies migrations necessary to set up the database to store all UDOIT data. Please make sure the containers have fully spun up before running this command.
 ```
@@ -104,12 +120,13 @@ Type `yes` and proceed. The warning is expected and is a non issue.
 
 UDOIT should be installed and running as Docker containers.
 
-#### To stop the UDOIT containers, run the following command:
+#### After generating an encryption key and applying migrations, run the following command to stop the UDOIT containers:
 ```
     make down
 ```
+You will need to stop UDOIT before loading it for the first time in order to allow the new encryption key to reload.
 
-Please be sure to review the `makefile` for more information on what this command and others do.
+Please be sure to review the `Makefile` for more information on what these commands do.
 
 If UDOIT is running without errors, you can move on to [installing it for your LMS](#connecting-udoit-to-an-lms)! If you're encountering errors, please check out the [wiki](https://github.com/ucfopen/UDOIT/wiki).
 
@@ -128,7 +145,29 @@ UDOIT uses Composer to install PHP dependencies. Follow the upstream documentati
 
 > Remove the `--no-dev` flag if you set `APP_ENV=dev` in your `.env.local` file.
 
-#### 3. Database Setup
+#### 3. Encryption Key Setup
+UDOIT encrypts your API keys in the database using a generated encryption key.
+
+This is done to protect against an attacker gaining access to your database and using the API keys to "act" as another user or UDOIT itself.
+
+In order to generate the key, first ensure that you have created a `.env`. Then, run the following command from the root directory of UDOIT:
+
+    php scripts/create-key.php .env
+
+The script will then ask: `Create new key? (Y/n): `
+
+Type `y` and then press enter. Then, you should see something like this (the generated key will be different):
+
+```
+Created new key: ha8HJt6CGAJdlO6S920eE6dUWVBOic+xJxN/O7Owu6s=
+Updated .env with new key.
+```
+
+The script should automatically update the `DATABASE_ENCODE_KEY` field in your environment file with your generated key. Verify that your environment file has been updated by comparing the value of `DATABASE_ENCODE_KEY` with the generated key.
+
+> Note: Ensure you include the correct filename of your environment file when running the key generation script. If you do not pass in any filename, you will receive the following error: `Please specify the environment file to modify!`
+
+#### 4. Database Setup
 While UDOIT is configured to use MySQL or MariaDB by default, Symfony can be configured to work with other databases as well. See the Symfony documentation for details.
 
 Use Symfony to create the database with this command:
@@ -147,7 +186,7 @@ If you are operating in a production environment you will need to generate the d
 
     php bin/console cache:warmup --env=prod
 
-#### 4. JavaScript
+#### 5. JavaScript
 UDOIT uses [node](https://nodejs.org) and [yarn](https://yarnpkg.com/) to compile the JavaScript. Install Node and Yarn on your system, then run:
 
     yarn install
