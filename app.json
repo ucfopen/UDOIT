@@ -38,6 +38,7 @@
 	"addons": [
 	  "heroku-postgresql:mini"
 	],
+	"stack" : "heroku-26"
 	"buildpacks": [
 	  {
 		"url": "https://github.com/heroku/heroku-buildpack-php"
