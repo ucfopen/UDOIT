@@ -4,6 +4,16 @@ ifneq (,$(wildcard ./.ins.env))
     export
 endif
 
+# environment variable location, default to .env
+ENV_FILE ?= .env
+
+# ip address of database container
+DB_IP ?= $(shell docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' udoit-db)
+
+# spin up the containers
+start:
+	docker compose -f docker-compose.nginx.yml up
+
 # ──────────────────────────────────────────────
 # Variables
 # ──────────────────────────────────────────────
@@ -20,6 +30,8 @@ start:
 
 ## Bring down the containers
 down:
+	rm -rf ./var/cache/prod/
+	rm -rf ./var/cache/dev/
 	$(COMPOSE) down
 
 ## Rebuild the containers from the ground up
@@ -87,6 +99,21 @@ admin-panel-retrieve-data: clean-cache
 		exit 1; \
 	fi
 	$(COMPOSE) run --rm php php bin/console app:admin-panel-retrieval $(foreach table,$(TABLES),--tables=$(table))
+
+# ──────────────────────────────────────────────
+# Encryption Key Generation/Rotation
+# ──────────────────────────────────────────────
+
+# run rotate keys
+rotate-keys:
+	@echo ENV_FILE: $(ENV_FILE)
+	@echo DB_IP: $(DB_IP)
+	docker exec -it udoit-php php scripts/rotate-keys.php $(DB_IP) $(ENV_FILE)
+
+# run create key
+create-key:
+	docker exec -it udoit-php php scripts/create-key.php $(ENV_FILE)
+ 
 # ──────────────────────────────────────────────
 # Institution Seeding
 # ──────────────────────────────────────────────
@@ -94,7 +121,7 @@ admin-panel-retrieve-data: clean-cache
 ## Insert institution row (MySQL)
 ## Reads variables from .ins.env
 ins-mysql:
-	docker exec -it udoit3-db mysql -u root -proot udoit3 \
+	docker exec -it udoit-db mysql -u root -proot udoit \
 		-e "INSERT INTO institution \
 			(title, lms_domain, lms_id, lms_account_id, created, status, vanity_url, metadata, api_client_id, api_client_secret) \
 			VALUES \
@@ -103,7 +130,7 @@ ins-mysql:
 ## Insert institution row (PostgreSQL)
 ## Reads variables from .ins.env
 ins-psql:
-	docker exec -it -e PGPASSWORD=root udoit3-db psql -U root -d udoit3 -w \
+	docker exec -it -e PGPASSWORD=root udoit-db psql -U root -d udoit -w \
 		-c "INSERT INTO institution \
 			(title, lms_domain, lms_id, lms_account_id, created, status, vanity_url, metadata, api_client_id, api_client_secret) \
 			VALUES \

@@ -6,7 +6,7 @@ Once UDOIT has been installed on a public web server the following steps must be
 * Install the application
 
 ## Docker Compose Base URL
-If you are setting up UDOIT for local development through `docker compose`, <YOUR_UDOIT_BASE_URL> in both the API developer key and the LTI developer key above should be set to `http://127.0.0.1:8000/udoit3`.
+If you are setting up UDOIT for local development through `docker compose`, <YOUR_UDOIT_BASE_URL> in both the API developer key and the LTI developer key above should be set to `http://127.0.0.1:8000/udoit`.
 
 
 ## Create an API Developer Key
@@ -21,7 +21,7 @@ UDOIT requires an API developer key since all course data is gathered through th
    * Redirect URIs: <YOUR_UDOIT_BASE_URL>/authorize/check
    * Redirect URL (Legacy) : *SKIP*
    * Vendor Code : *SKIP*
-   * Icon URL: <YOUR_UDOIT_BASE_URL>/build/static/udoit_logo.svg
+   * Icon URL: <YOUR_UDOIT_BASE_URL>/build/static/udoit-logo.svg
    * Notes : *Optional*
      * These are only seen by other LMS admins
    * Client Credentials Audience: Canvas
