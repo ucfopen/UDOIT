@@ -13,6 +13,9 @@ export default function ReportsPage({
   t,
   selectedCourse,
 }) {
+  const course = selectedCourse && typeof selectedCourse === "object" ? selectedCourse : {};
+  const courseReports = Array.isArray(course.allReports) ? course.allReports.filter(Boolean) : [];
+  const courseIssues = Array.isArray(course.issues) ? course.issues.filter(Boolean) : [];
   const [groupedReports, setGroupedReports] = useState(null);
   const [selectedCourseReports, setSelectedCourseReports] = useState(null);
   const [issues, setIssues] = useState(null);
@@ -20,28 +23,29 @@ export default function ReportsPage({
   const ALL_COURSES_TITLE = t("report.header.all_courses")
 
   const getReportHistory = () => {
-    if (selectedCourse.title == ALL_COURSES_TITLE) {
+    if (course.title == ALL_COURSES_TITLE) {
       setGroupedReports(normalizeResolutionReportsForAllCourses())
     }
     else{
         setGroupedReports(normalizeResolutionReports());
     }
-    setSelectedCourseReports(selectedCourse.allReports);
+    setSelectedCourseReports(courseReports);
     setIssues(normalizeIssues());
-    setInstructors(selectedCourse.instructors || []);
+    setInstructors(Array.isArray(course.instructors) ? course.instructors : []);
   };
 
   const normalizeResolutionReports = () => {
-    let reports = selectedCourse.allReports;
+    let reports = courseReports;
 
     let courseObject = {};
-    courseObject[selectedCourse.title] = {};
+    courseObject[course.title || ALL_COURSES_TITLE] = {};
 
     for (const report of reports) {
-      courseObject[selectedCourse.title][report.created] = {
-        issues: report.issues,
-        potentialIssues: report.potentialIssues,
-        unreviewedFiles: report.unreviewedFiles,
+      if (!report.created) continue;
+      courseObject[course.title || ALL_COURSES_TITLE][report.created] = {
+        issues: report.issues || 0,
+        potentialIssues: report.potentialIssues || 0,
+        unreviewedFiles: report.unreviewedFiles || 0,
       };
     }
 
@@ -49,59 +53,62 @@ export default function ReportsPage({
   };
 
   const normalizeResolutionReportsForAllCourses = () => {
-    let reports = selectedCourse.allReports;
+    let reports = courseReports;
     const allDates = new Set()
 
     let courseObject = {};
     for (const report of reports){
-      courseObject[report.courseId] = {}
+      if (report.courseId != null && report.created) courseObject[report.courseId] = {}
     }
     
     for (const report of reports) {
+      if (report.courseId == null || !report.created) continue;
       allDates.add(report.created)
       courseObject[report.courseId][report.created] = {
-        issues: report.issues,
-        potentialIssues: report.potentialIssues,  
-        unreviewedFiles: report.unreviewedFiles,
+        issues: report.issues || 0,
+        potentialIssues: report.potentialIssues || 0,
+        unreviewedFiles: report.unreviewedFiles || 0,
       };
     }
 
     
     const sortedDates = [...allDates].sort()
     let groupedReport = {}
-    groupedReport[selectedCourse.title] = {}
+    groupedReport[course.title || ALL_COURSES_TITLE] = {}
 
     for(const d of sortedDates){
-      groupedReport[selectedCourse.title][d] = {
+      groupedReport[course.title || ALL_COURSES_TITLE][d] = {
         issues: 0,
         potentialIssues: 0,
         unreviewedFiles: 0
       }
     }
 
-    for(const course in courseObject){
-        const earliestDate = Object.keys(courseObject[course]).sort()[0]
+    for(const courseId in courseObject){
+        const dates = Object.keys(courseObject[courseId]).sort();
+        if (!dates.length) continue;
+        const earliestDate = dates[0]
         const startingIndex = sortedDates.findIndex((d) => d == earliestDate)
         let latestDate = earliestDate;
 
         for(let i = startingIndex; i < sortedDates.length; i++){
-          if (sortedDates[i] in courseObject[course]){
-            groupedReport[selectedCourse.title][sortedDates[i]]["issues"] += courseObject[course][sortedDates[i]]["issues"]
-            groupedReport[selectedCourse.title][sortedDates[i]]["potentialIssues"] += courseObject[course][sortedDates[i]]["potentialIssues"]
-            groupedReport[selectedCourse.title][sortedDates[i]]["unreviewedFiles"] += courseObject[course][sortedDates[i]]["unreviewedFiles"]
+          if (sortedDates[i] in courseObject[courseId]){
+            groupedReport[course.title || ALL_COURSES_TITLE][sortedDates[i]]["issues"] += courseObject[courseId][sortedDates[i]]["issues"]
+            groupedReport[course.title || ALL_COURSES_TITLE][sortedDates[i]]["potentialIssues"] += courseObject[courseId][sortedDates[i]]["potentialIssues"]
+            groupedReport[course.title || ALL_COURSES_TITLE][sortedDates[i]]["unreviewedFiles"] += courseObject[courseId][sortedDates[i]]["unreviewedFiles"]
             latestDate = sortedDates[i]
           }
           else{
-            groupedReport[selectedCourse.title][sortedDates[i]]["issues"] += courseObject[course][latestDate]["issues"]
-            groupedReport[selectedCourse.title][sortedDates[i]]["potentialIssues"] += courseObject[course][latestDate]["potentialIssues"]
-            groupedReport[selectedCourse.title][sortedDates[i]]["unreviewedFiles"] += courseObject[course][latestDate]["unreviewedFiles"]
+            groupedReport[course.title || ALL_COURSES_TITLE][sortedDates[i]]["issues"] += courseObject[courseId][latestDate]["issues"]
+            groupedReport[course.title || ALL_COURSES_TITLE][sortedDates[i]]["potentialIssues"] += courseObject[courseId][latestDate]["potentialIssues"]
+            groupedReport[course.title || ALL_COURSES_TITLE][sortedDates[i]]["unreviewedFiles"] += courseObject[courseId][latestDate]["unreviewedFiles"]
           }
         }
 
         for (let i = startingIndex - 1; i >= 0; i--){
-            groupedReport[selectedCourse.title][sortedDates[i]]["issues"] += courseObject[course][earliestDate]["issues"]
-            groupedReport[selectedCourse.title][sortedDates[i]]["potentialIssues"] += courseObject[course][earliestDate]["potentialIssues"]
-            groupedReport[selectedCourse.title][sortedDates[i]]["unreviewedFiles"] += courseObject[course][earliestDate]["unreviewedFiles"]
+            groupedReport[course.title || ALL_COURSES_TITLE][sortedDates[i]]["issues"] += courseObject[courseId][earliestDate]["issues"]
+            groupedReport[course.title || ALL_COURSES_TITLE][sortedDates[i]]["potentialIssues"] += courseObject[courseId][earliestDate]["potentialIssues"]
+            groupedReport[course.title || ALL_COURSES_TITLE][sortedDates[i]]["unreviewedFiles"] += courseObject[courseId][earliestDate]["unreviewedFiles"]
         }
     }
 
@@ -112,7 +119,10 @@ export default function ReportsPage({
   const normalizeIssues = () => {
     let rules = [];
 
-    for (let issue of selectedCourse.issues) {
+    for (let issue of courseIssues) {
+      if (issue.scanRuleId == null) {
+        continue;
+      }
       const rule = issue.scanRuleId;
       const status = issue.status;
 
@@ -210,7 +220,7 @@ export default function ReportsPage({
             className="mt-0 mb-0 primary-dark"
             style={{ textAlign: "center" }}
           >
-            {selectedCourse?.title || t("report.header.all_courses")}
+            {course.title || t("report.header.all_courses")}
           </h1>
           <hr
             style={{
@@ -239,7 +249,7 @@ export default function ReportsPage({
         </div>
       ) : (
         <div>
-          {groupedReports.length === 0 ? (
+          {Object.keys(groupedReports || {}).length === 0 || Object.values(groupedReports || {}).every((reports) => Object.keys(reports || {}).length === 0) ? (
             <div className="flex-row justify-content-center mt-3">
               <div>{t("report.label.no_results")}</div>
             </div>

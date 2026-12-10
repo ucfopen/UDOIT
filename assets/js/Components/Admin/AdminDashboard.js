@@ -6,14 +6,16 @@ import DashboardScanRuleTable from "../Widgets/DashboardScanRuleTable";
 import InfoPopover from "../Widgets/InfoPopover";
 import { formNameFromRule } from "../../Services/Ufixit";
 
+const EMPTY_STATS = {};
 
 export default function AdminDashboard({ t, dashboardStats, handleReportClick }) {
   const [scanRuleRanked, setScanRuleRanked] = useState([])
+  const stats = dashboardStats && typeof dashboardStats === "object" ? dashboardStats : EMPTY_STATS;
 
   useEffect(() => {
-    if(dashboardStats?.scanRanked){
-      const tempRanked = []
-      for(const rule in dashboardStats.scanRanked){
+    const tempRanked = []
+    if(stats.scanRanked && typeof stats.scanRanked === "object"){
+      for(const rule in stats.scanRanked){
         if(rule){ 
           const formName = formNameFromRule(rule);
           const label = formName === "review_only"
@@ -31,7 +33,7 @@ export default function AdminDashboard({ t, dashboardStats, handleReportClick })
               </span>
             ),
             normalizedRule_display: label,
-            count: dashboardStats.scanRanked[rule]
+            count: stats.scanRanked[rule] ?? 0
           })
         }
       }
@@ -40,43 +42,45 @@ export default function AdminDashboard({ t, dashboardStats, handleReportClick })
         sorted[index].rank = Number(index) + 1;
       }
       setScanRuleRanked(sorted)
+    } else {
+      setScanRuleRanked(tempRanked)
     }
-  }, [dashboardStats, t])
+  }, [stats, t])
 
 
-  if (dashboardStats.loading) {
+  if (stats.loading) {
     return <div className="p-3">{t("admin.status.loading_dashboard")}</div>;
   }
 
   const scanPercentage =
-    dashboardStats.totalCourses > 0
-      ? (dashboardStats.scannedCourses / dashboardStats.totalCourses) * 100
+    stats.totalCourses > 0
+      ? ((stats.scannedCourses || 0) / stats.totalCourses) * 100
       : 0;
 
   const instructorAdoption =
-    dashboardStats.totalInstructors > 0
-      ? (dashboardStats.uniqueInstructorsUsingUdoit /
-          dashboardStats.totalInstructors) *
+    stats.totalInstructors > 0
+      ? ((stats.uniqueInstructorsUsingUdoit || 0) /
+          stats.totalInstructors) *
         100
       : 0;
 
   const barrierProgressBars = [
     {
       label: t("admin.dashboard.issues_resolved"),
-      value: dashboardStats.issueFixCount,
-      total: (dashboardStats.issueCount || 0) + (dashboardStats.issueFixCount || 0),
+      value: stats.issueFixCount || 0,
+      total: (stats.issueCount || 0) + (stats.issueFixCount || 0),
       type: "issue",
     },
     {
       label: t("admin.dashboard.potential_issues_resolved"),
-      value: dashboardStats.potentialIssueFixCount,
-      total: (dashboardStats.potentialIssueCount || 0) + (dashboardStats.potentialIssueFixCount || 0),
+      value: stats.potentialIssueFixCount || 0,
+      total: (stats.potentialIssueCount || 0) + (stats.potentialIssueFixCount || 0),
       type: "potential",
     },
     {
       label: t("admin.dashboard.files_reviewed"),
-      value: dashboardStats.fileReviewCount,
-      total: (dashboardStats.fileCount || 0) + (dashboardStats.fileReviewCount || 0),
+      value: stats.fileReviewCount || 0,
+      total: (stats.fileCount || 0) + (stats.fileReviewCount || 0),
       type: "file",
     },
   ]
@@ -87,12 +91,12 @@ export default function AdminDashboard({ t, dashboardStats, handleReportClick })
           <ProgressCircleCard
             title={t("admin.dashboard.courses_using_udoit")}
             percent={scanPercentage}
-            caption={t("admin.dashboard.courses_caption", {scanned: dashboardStats.scannedCourses, total: dashboardStats.totalCourses})}
+            caption={t("admin.dashboard.courses_caption", {scanned: stats.scannedCourses || 0, total: stats.totalCourses || 0})}
             className="admin-dashboard-stat-card"/>
           <ProgressCircleCard
             title={t("admin.dashboard.instructor_adoption")}
             percent={instructorAdoption}
-            caption={t("admin.dashboard.instructors_caption", {adopted: dashboardStats.uniqueInstructorsUsingUdoit, total: dashboardStats.totalInstructors})}
+            caption={t("admin.dashboard.instructors_caption", {adopted: stats.uniqueInstructorsUsingUdoit || 0, total: stats.totalInstructors || 0})}
             className="admin-dashboard-stat-card"/>
           <ProgressBarsCard
             title={t("admin.dashboard.barrier_progress")}
@@ -102,7 +106,7 @@ export default function AdminDashboard({ t, dashboardStats, handleReportClick })
         <div className="mt-4">
             <DashboardCourseTable
               t={t}
-              courses={dashboardStats.showcaseCourses}
+              courses={Array.isArray(stats.showcaseCourses) ? stats.showcaseCourses : []}
               handleReportClick={handleReportClick}
             />
         </div>

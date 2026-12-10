@@ -1,9 +1,13 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import SortableTable from './SortableTable'
 import { formNameFromRule } from '../../Services/Ufixit'
 
 const DashboardCourseTable = ({t, courses, handleReportClick}) => {
     const [rows, setRows] = useState([])
+    const courseList = useMemo(
+        () => Array.isArray(courses) ? courses.filter((course) => course && typeof course === "object") : [],
+        [courses],
+    );
 
     const [tableSettings, setTableSettings] = useState({
         sortBy: 'totalActiveIssues',
@@ -20,7 +24,7 @@ const DashboardCourseTable = ({t, courses, handleReportClick}) => {
 
   
     const sortContent = () => {
-       let tempRows = courses ? courses.map((course) => ({
+       let tempRows = courseList.map((course) => ({
          ...course,
          title_display: course.title,
          title: (
@@ -28,7 +32,7 @@ const DashboardCourseTable = ({t, courses, handleReportClick}) => {
              href="#reports"
              onClick={(event) => {
                event.preventDefault()
-               handleReportClick(course)
+                handleReportClick?.(course)
              }}
            >
              {course.title}
@@ -37,8 +41,8 @@ const DashboardCourseTable = ({t, courses, handleReportClick}) => {
           scanRule: course.scanRule
             ? t(`form.${formNameFromRule(course.scanRule)}.title`)
             : formNameFromRule(course.scanRule),
-         lastUpdated: (new Date(course.lastUpdated)).toDateString(),
-       })) : []
+          lastUpdated: course.lastUpdated ? (new Date(course.lastUpdated)).toDateString() : "---",
+        }))
 
       const { sortBy, ascending } = tableSettings
 
@@ -67,7 +71,7 @@ const DashboardCourseTable = ({t, courses, handleReportClick}) => {
 
    useEffect(() => {
       setRows(sortContent())
-    }, [tableSettings, courses])
+    }, [tableSettings, courseList])
 
   const handleTableSettings = (setting) => {
     setTableSettings(Object.assign({}, tableSettings, setting))

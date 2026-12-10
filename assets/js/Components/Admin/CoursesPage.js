@@ -2,6 +2,8 @@ import React, { useState, useEffect } from "react";
 import SortableTable from "../Widgets/SortableTable";
 import ReportIcon from "../Icons/ReportIcon";
 
+const EMPTY_COURSES = [];
+
 export default function CoursePage({
   t,
   courses,
@@ -12,6 +14,7 @@ export default function CoursePage({
   fetchReportsIssues,
 }) {
   const [filteredCourses, setFilteredCourses] = useState([]);
+  const courseList = Array.isArray(courses) ? courses : EMPTY_COURSES;
   const headers = [
     {
       id: "courseName",
@@ -55,7 +58,10 @@ export default function CoursePage({
   useEffect(() => {
     let tempFilteredCourses = [];
 
-    courses.forEach((course) => {
+    courseList.forEach((course) => {
+      if (!course || typeof course !== "object") {
+        return;
+      }
       const names = Array.isArray(course.instructors)
         ? course.instructors
         : [];
@@ -87,11 +93,11 @@ export default function CoursePage({
             : "---",
         contentFixed:
           hasReport && course.latestReport
-            ? course.latestReport.issuesFixed + course.latestReport.potentialIssuesFixed
+            ? (course.latestReport.issuesFixed || 0) + (course.latestReport.potentialIssuesFixed || 0)
             : "---",
         contentResolved:
           hasReport && course.latestReport
-            ? course.latestReport.issuesReviewed + course.latestReport.potentialIssuesReviewed
+            ? (course.latestReport.issuesReviewed || 0) + (course.latestReport.potentialIssuesReviewed || 0)
             : "---",
         filesReviewed:
           hasReport && course.latestReport
@@ -123,19 +129,21 @@ export default function CoursePage({
           </div>
         ),
       };
-      tempFilteredCourses.push({ ...course.latestReport, ...row });
+      tempFilteredCourses.push({ ...(course.latestReport || {}), ...row });
     });
 
     setFilteredCourses(tempFilteredCourses);
-  }, [courses]);
+  }, [courseList]);
 
   const getCombinedCourse = async () => {
     const reportIssues = await fetchReportsIssues();
+    const reports = Array.isArray(reportIssues?.reports) ? reportIssues.reports : [];
+    const issues = Array.isArray(reportIssues?.issues) ? reportIssues.issues : [];
     return {
       title: "All Courses",
       instructors: [],
-      allReports: reportIssues?.reports?.flat() ?? [],
-      issues: reportIssues?.issues?.flat() ?? [],
+      allReports: reports.flat().filter(Boolean),
+      issues: issues.flat().filter(Boolean),
     };
   };
 
@@ -144,7 +152,7 @@ export default function CoursePage({
       <div className="flex-row justify-content-center mt-3 mb-3">
         <h1 className="mt-0 mb-0 primary-dark">{t("report.header.courses")}</h1>
       </div>
-      {courses?.length === 0 || filteredCourses?.length === 0 ? (
+      {courseList.length === 0 || filteredCourses.length === 0 ? (
         <div className="flex-column mt-3">
           <div className="flex-row justify-content-center">
             <h2 className="mt-0 mb-0">{t("report.label.no_results")}</h2>
