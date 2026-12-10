@@ -21,14 +21,16 @@ export default function InteractiveRoleForm({
   }
   const [href, setHref] = useState('')
 
-  const getBaseElement = () => Html.toElement(activeIssue.initialHtml || activeIssue.sourceHtml)
+  const getBaseElement = () => Html.toElement(Html.getIssueHtml(activeIssue))
   const getSummary = (detailsElement) => Array.from(detailsElement?.childNodes || [])
     .find((node) => node.nodeType === 1 && node.tagName === 'SUMMARY')
   const isDisclosure = (element) => element?.tagName === 'DETAILS' && Boolean(getSummary(element))
   const canMakeDisclosure = activeIssue && isDisclosure(getBaseElement())
 
   useEffect(() => {
-    if (!activeIssue) return
+    if (!activeIssue) {
+      return
+    }
 
     const element = getBaseElement()
     const fixed = activeIssue.newHtml && activeIssue.status > 0
@@ -87,6 +89,8 @@ export default function InteractiveRoleForm({
     }
 
     link.setAttribute('href', hrefValue.trim())
+    link.setAttribute('target', '_blank')
+    link.setAttribute('rel', 'noreferrer')
     while (element.firstChild) {
       link.appendChild(element.firstChild)
     }

@@ -1,5 +1,0 @@
-FROM composer:2.11
-
-RUN apk add gd-dev libpng-dev
-RUN docker-php-ext-install gd
-WORKDIR /app
