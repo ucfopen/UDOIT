@@ -25,6 +25,10 @@ export default function LandmarkForm({
   const [usedLabels, setUsedLabels] = useState([]);
 
   useEffect(() => {
+    if (!activeIssue) {
+      return
+    }
+
     const html = Html.getIssueHtml(activeIssue);
     const element = Html.toElement(html);
     const initialText = Html.getAccessibleName(element);
@@ -94,7 +98,7 @@ export default function LandmarkForm({
       }
       let currentTag = Html.getTagName(element)?.toLowerCase();
       if (LANDMARK_TAGS.includes(currentTag)) {
-        Html.renameElement(element, "div");
+        element = Html.renameElement(element, "div");
       }
       Html.removeAttribute(element, "aria-label");
       Html.removeAttribute(element, "title");

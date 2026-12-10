@@ -6,9 +6,6 @@ import MagicIcon from '../Icons/MagicIcon'
 import UndoIcon from '../Icons/UndoIcon'
 import { UFIXIT_OPTIONS } from '../../Services/Constants'
 import * as Html from '../../Services/Html'
-// The SensoryMisuseForm.css file is a copy of the tinyMCE oxide skin file, which does not consistently load at runtime, so we include it here
-// Failure to do so often results in the TinyMCE editor not display, especially the first time the component is rendered.
-import './SensoryMisuseForm.css'
 
 export default function AriaChildValidForm({
   t, 
@@ -57,7 +54,6 @@ export default function AriaChildValidForm({
   const [invalidChildren, setInvalidChildren] = useState([]);
 
   useEffect(() => {
-    // if the issue changes, pull new html and set tinymce's html
     if (!activeIssue) {
       return;
     }

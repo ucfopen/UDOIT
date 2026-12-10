@@ -1,4 +1,9 @@
 {
   "presets": ["@babel/preset-env", "@babel/preset-react"],
-  "plugins": ["@babel/plugin-transform-class-properties"]
+  "plugins": ["@babel/plugin-transform-class-properties"],
+  "env": {
+    "hot": {
+      "plugins": [["react-refresh/babel", { "skipEnvCheck": true }]]
+    }
+  }
 }

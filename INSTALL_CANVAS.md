@@ -61,6 +61,7 @@ We strongly recommend you enforce scopes with your API key. The following scopes
 * Files
   * url:GET|/api/v1/courses/:course_id/files
   * url:GET|/api/v1/courses/:course_id/files/:id
+  * url:DELETE|/api/v1/files/:id
 * Media Objects
   * url:GET|/api/v1/media_objects/:media_object_id/media_tracks
   * url:PUT|/api/v1/media_objects/:media_object_id/media_tracks
@@ -108,6 +109,7 @@ url:GET|/api/v1/accounts/:account_id/terms
 url:GET|/api/v1/courses/:course_id/enrollments
 url:GET|/api/v1/courses/:course_id/files
 url:GET|/api/v1/courses/:course_id/files/:id
+url:DELETE|/api/v1/files/:id
 url:GET|/api/v1/media_objects/:media_object_id/media_tracks
 url:PUT|/api/v1/media_objects/:media_object_id/media_tracks
 url:GET|/api/v1/courses/:course_id/modules

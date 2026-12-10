@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { UFIXIT_OPTIONS } from '../../Services/Constants'
+import { TINYMCE_ES } from '../../../../translations/tinymce/es'
 import MagicIcon from '../Icons/MagicIcon'
 import * as Html from '../../Services/Html'
 import './SensoryMisuseForm.css'
@@ -7,6 +8,7 @@ import { numberedPattern, romanPattern, letteredPattern, bulletPattern } from '.
 
 export default function ListForm({
   t,
+  preferences,
   activeIssue,
   activeContentItem,
   handleActiveIssue,
@@ -25,7 +27,7 @@ export default function ListForm({
   const [editorHtml, setEditorHtml] = useState('')
 
   useEffect(() => {
-    if(!activeIssue) {
+    if (!activeIssue) {
       return
     }
     
@@ -40,6 +42,7 @@ export default function ListForm({
     setPreviewData(tempPreviewData)
 
     let html = Html.getIssueHtml(activeIssue)
+    let defaultLanguage = preferences?.lang || 'en'
     setActiveOption(FORM_OPTIONS.EDIT_TEXT)
     setFormErrors([])
 
@@ -47,10 +50,11 @@ export default function ListForm({
     tinymce.init({
       selector: '#list-form-textarea',
       license_key: "gpl",
+      language: defaultLanguage,
       height: 250,
       menubar: false,
       plugins: "code lists advlist",
-      toolbar: "undo redo | bold italic underline | bullist numlist | code",
+      toolbar: "undo redo | bold italic underline | bullist numlist indent outdent | code",
       advlist_bullet_styles: 'disc,circle,square',
       advlist_number_styles: 'decimal,lower-alpha,lower-roman,upper-alpha,upper-roman',
       branding: false,
@@ -88,7 +92,9 @@ export default function ListForm({
           }
         })
       }
-    })
+    });
+    tinymce.addI18n("es", TINYMCE_ES)
+    
   }, [activeIssue])
 
   const handleEditorChange = (html) => {

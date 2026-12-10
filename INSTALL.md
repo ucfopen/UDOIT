@@ -79,11 +79,7 @@ We provide a fast and simple way of setting up a local UDOIT instance through Do
 #### 1. Install [Docker Desktop](https://docs.docker.com/get-docker/). This will install Docker and Docker Compose on your system.
 > Alternatively, you may install Docker and [Docker Compose](https://docs.docker.com/compose/install/) individually.
 
-#### 2. (Optional) Install the Necessary PHP Dependencies for Dev Environment
-
-UDOIT uses Composer to install PHP dependencies. Running the following command will handle installing the dependencies for you.
-
-#### 3. Build the Containers
+#### 2. Build the Containers
 
 ```
     make start
@@ -91,7 +87,10 @@ UDOIT uses Composer to install PHP dependencies. Running the following command w
 
 *Note: This may take a while to fully initiate. This is normal.*
 
-#### 4. Create the encryption key
+If upgrading an existing Docker setup, stop and remove the old `udoit-yarn` container (`docker stop udoit-yarn && docker rm udoit-yarn`) before running `make rebuild` to rebuild the PHP and web images. Otherwise, the old watcher can interfere with the new one.
+
+#### 3. Create the encryption key
+
 Once the containers are initialized, run the following command:
 
 ```
@@ -103,7 +102,7 @@ You **must** generate a key, otherwise UDOIT will not start correctly.
 
 If you're an existing user of UDOIT and you need to rotate your keys (such as in cases where you believe your keys may have been compromised), please visit the [Rotating Keys](https://github.com/ucfopen/UDOIT/wiki/Rotating-Keys) page in the UDOIT wiki for more information.
 
-#### 5. Set Up Database
+#### 4. Set Up Database
 
 The following command applies migrations necessary to set up the database to store all UDOIT data. Please make sure the containers have fully spun up before running this command.
 ```

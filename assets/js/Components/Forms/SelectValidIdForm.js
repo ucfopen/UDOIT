@@ -44,7 +44,7 @@ export default function SelectValidIdForm ({
   const [idXpathMap, setIdXpathMap] = useState({}) // This will map each id to its each xpath AND the inner text {xpath, innerText}
 
   useEffect(() => {
-    if(!activeIssue){
+    if (!activeIssue) {
       return
     }
 
@@ -309,7 +309,7 @@ export default function SelectValidIdForm ({
                     <div className='attribute-id-list'>
                       { attribute.idStorage.length == 0 ? (
                         <div
-                          className="instructions"
+                          className="instructions mb-0"
                           dangerouslySetInnerHTML={{__html: t("form.select_valid_id.no_ids", { attributeName: attribute.attribute })}} />
                       ) : (
                         <>
