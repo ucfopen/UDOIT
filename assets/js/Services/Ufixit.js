@@ -51,7 +51,6 @@ export const formNames = {
   LANDMARK: 'landmark',
   LANGUAGE: 'language',
   LIST: 'list',
-  MULTI_PART: 'multi_part',
   SELECT_VALID_ID: 'select_valid_id',
   SENSORY_MISUSE: 'sensory_misuse',
   TABLE_CAPTION: 'table_caption',
@@ -353,7 +352,7 @@ export function disabilitiesFromRule(ruleId) {
         disabilities = [disabilityTypes.COGNITIVE, disabilityTypes.VISUAL]
         break
       case formNames.INVALID_ATTRIBUTE:
-      case formNames.MULTI_PART:
+      case formNames.ARIA_CHILD_VALID:
       case formNames.TABBABLE_INVISIBLE:
       case formNames.HEADING_EMPTY:
         disabilities = [disabilityTypes.COGNITIVE, disabilityTypes.MOTOR, disabilityTypes.VISUAL]
@@ -372,10 +371,20 @@ export function disabilitiesFromRule(ruleId) {
     return disabilities
   } else {
     switch (ruleId) {
+      case 'aria_activedescendant_tabindex_valid':
+      case 'download_keyboard_controllable':
+      case 'element_scrollable_tabbable':
+      case 'element_tabbable_role_valid':
+      case 'iframe_interactive_tabbable':
+        disabilities = [disabilityTypes.MOTOR]
+        break
       case 'aria_activedescendant_valid':
-      case 'combobox_active_descendant':
-      case 'combobox_design_valid':
-      case 'combobox_focusable_elements':
+      case 'aria_attribute_allowed':
+      case 'aria_attribute_conflict':
+      case 'aria_attribute_exists':
+      case 'aria_attribute_redundant':
+      case 'aria_attribute_required':
+      case 'aria_attribute_value_valid':
       case 'img_longdesc_misuse':
       case 'meta_viewport_zoomable':
       case 'noembed_content_exists':
@@ -389,6 +398,12 @@ export function disabilitiesFromRule(ruleId) {
       case 'aria_banner_single':
       case 'blink_css_review':
       case 'blink_elem_deprecated':
+      case 'combobox_active_descendant':
+      case 'combobox_autocomplete_valid':
+      case 'combobox_design_valid':
+      case 'combobox_focusable_elements':
+      case 'error_message_exists':
+      case 'figure_label_exists':
       case 'form_font_color':
       case 'form_submit_button_exists':
       case 'input_onchange_review':
@@ -406,27 +421,50 @@ export function disabilitiesFromRule(ruleId) {
       case 'download_keyboard_controllable':
       case 'element_mouseevent_keyboard':
       case 'element_orientation_unlocked':
+      case 'fieldset_label_valid':
+      case 'fieldset_legend_valid':
       case 'frame_src_valid':
       case 'input_checkboxes_grouped':
       case 'input_fields_grouped':
+      case 'script_onclick_avoid':
+      case 'script_onlick_misuse':
       case 'select_options_grouped':
       case 'skip_main_described':
       case 'skip_main_exists':
+      case 'table_aria_descendants':
       case 'widget_tabbable_single':
         disabilities = [disabilityTypes.MOTOR, disabilityTypes.VISUAL]
         break
       case 'aria_descendant_valid':
+      case 'aria_main_label_visible':
+      case 'aria_parent_required':
+      case 'combobox_haspopup_valid':
+      case 'combobox_popup_reference':
       case 'element_tabbable_visible':
       case 'form_interaction_review':
+      case 'input_autocomplete_valid':
+      case 'input_haspopup_conflict':
+      case 'input_label_after':
+      case 'input_label_before':
+      case 'input_label_exists':
+      case 'input_label_visible':
+      case 'input_onchange_review':
+      case 'label_content_exists':
+      case 'label_ref_valid':
       case 'meta_refresh_delay':
       case 'script_focus_blur_review':
       case 'script_onclick_misuse':
       case 'script_select_review':
       case 'style_hover_persistent':
+      case 'table_caption_nested':
+      case 'table_headers_ref_valid':
+      case 'table_scope_valid':
         disabilities = [disabilityTypes.COGNITIVE, disabilityTypes.MOTOR, disabilityTypes.VISUAL]
         break
+      case 'dir_attribute_valid':
       case 'text_whitespace_valid':
         disabilities = [disabilityTypes.COGNITIVE, disabilityTypes.LANGUAGE, disabilityTypes.VISUAL]
+        break
       default:
         disabilities = []
         break

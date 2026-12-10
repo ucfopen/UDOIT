@@ -21,6 +21,10 @@ export default function AriaRoleForm({
   const [selectValue, setSelectValue] = useState("")
 
   useEffect(() => {
+    if (!activeIssue) {
+      return
+    }
+    
     const html = Html.getIssueHtml(activeIssue)
     const element = Html.toElement(html)
     let currentRole = element ? Html.getAttribute(element, "role") : ''
