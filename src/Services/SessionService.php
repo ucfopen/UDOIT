@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Entity\UserSession;
 use App\Repository\UserSessionRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -138,16 +139,46 @@ class SessionService
         return $nonce;
     }
 
-    public function verifyNonce(string $nonceToVerify): bool
+    public function verifyNonce(UserSession $session, string $nonceToVerify): bool
     {
-        $session = $this->getSession();
-        $nonceData = $session->get('nonce', false);
-        if ($nonceData) {
-            [$storedNonce, $timestamp] = $nonceData;
-            unset($session->getData()['nonce']);
-            $this->doctrine->getManager()->flush();
-            return time() - $timestamp < FIVE_MINUTES && $storedNonce === $nonceToVerify;
+        $entityManager = $this->doctrine->getManager();
+        $connection = $entityManager->getConnection();
+        $connection->beginTransaction();
+
+        try {
+            // Refresh under a write lock so concurrent callbacks cannot both
+            // validate the same in-memory nonce value.
+            $entityManager->refresh($session, LockMode::PESSIMISTIC_WRITE);
+
+            $sessionData = $session->getData() ?? [];
+            $nonceData = $sessionData['nonce'] ?? null;
+
+            // Consume the nonce whether it is valid or not, and persist the
+            // removal before returning a validation result.
+            if (array_key_exists('nonce', $sessionData)) {
+                $session->removeData('nonce');
+                $entityManager->flush();
+            }
+
+            $connection->commit();
+        } catch (\Throwable $exception) {
+            $connection->rollBack();
+            throw $exception;
         }
-        return false;
+
+        if (
+            !is_array($nonceData)
+            || !isset($nonceData[0], $nonceData[1])
+            || !is_string($nonceData[0])
+            || !is_int($nonceData[1])
+        ) {
+            return false;
+        }
+
+        $now = time();
+
+        return $nonceData[1] <= $now
+            && $now - $nonceData[1] < FIVE_MINUTES
+            && hash_equals($nonceData[0], $nonceToVerify);
     }
 }

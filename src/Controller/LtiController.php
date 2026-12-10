@@ -99,8 +99,10 @@ class LtiController extends AbstractController
             $this->util->exitWithMessage(sprintf('The "exp" provided is before the current time.'));
         }
 
-        // Id token must contain a nonce. Should verify that nonce has not been received within a certain time window
-        if (!$this->sessionService->verifyNonce($token->nonce)) {
+        // Id token must contain a nonce that is valid for this session and
+        // has not already been consumed.
+        if (!isset($token->nonce) || !is_string($token->nonce)
+            || !$this->sessionService->verifyNonce($this->session, $token->nonce)) {
             throw new \Exception("Invalid nonce!");
         }
 
