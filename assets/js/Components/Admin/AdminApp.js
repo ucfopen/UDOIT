@@ -13,6 +13,7 @@ import "./AdminPage.css";
 import { api } from "../../Services/Api";
 
 export default function AdminApp(initialData) {
+  console.log(initialData)
   const PREFERENCES = initialData.preferences ?? {}
   const LABELS = initialData.labels ?? []
   const ACCOUNT_ID = initialData?.accountId;
@@ -25,6 +26,7 @@ export default function AdminApp(initialData) {
   }
 
   const [nextMessage, setNextMessage] = useState(null);
+  const [hasProceeded, setHasProceeded] = useState(false);
   const [parentAccounts, setParentAccounts] = useState({[ACCOUNT_ID]: intialAccount})
   const [accounts, setAccounts] = useState({[ACCOUNT_ID]: filteredAccounts});
 
@@ -76,8 +78,11 @@ export default function AdminApp(initialData) {
   })
 
   useEffect(() => {
+    if (!hasProceeded) {
+      return;
+    }
     retriveCoursesAndStats()
-  }, [accountStack, selectedTerm, searchTerm, courseTableSettings])
+  }, [hasProceeded, accountStack, selectedTerm, searchTerm, courseTableSettings])
 
   const t = useCallback(
     (key, values = {}) => {
@@ -516,6 +521,28 @@ export default function AdminApp(initialData) {
     } finally {
       setLoadingAccountSearch(false)
     }
+  }
+
+  if (!hasProceeded) {
+    return (
+      <div
+        id="app-container"
+        className={`flex-column flex-grow-1 ${PREFERENCES.fontSize || "font-medium"} ${PREFERENCES.fontFamily || "sans-serif"} ${PREFERENCES.darkMode ? "dark-mode" : ""}`}
+      >
+        <main className="admin-warning-screen">
+          <section className="admin-warning-content" aria-labelledby="admin-warning-message">
+            <h1 id="admin-warning-message">{t("admin.warning.development")}</h1>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => setHasProceeded(true)}
+            >
+              {t("admin.warning.proceed")}
+            </button>
+          </section>
+        </main>
+      </div>
+    );
   }
 
   return (
