@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 
 import "../../css/udoit4-theme.css";
 import Header from "./Header";
@@ -12,6 +12,16 @@ import MessageTray from "./Widgets/MessageTray";
 import { analyzeReport } from "../Services/Report";
 import { DEFAULT_USER_SETTINGS, ISSUE_STATE } from "../Services/Constants";
 import { api } from "../Services/Api";
+
+async function shouldFollowScan(readStatus, hasObservedActiveScan) {
+  try {
+    const status = await readStatus();
+    return status?.active === true || hasObservedActiveScan();
+  } catch {
+    // The scan endpoint still performs the authoritative lock check.
+    return hasObservedActiveScan();
+  }
+}
 
 export default function App(initialData) {
   const [nextMessage, setNextMessage] = useState("");
@@ -27,6 +37,7 @@ export default function App(initialData) {
   const [syncComplete, setSyncComplete] = useState(false);
   const [scanState, setScanState] = useState("loading");
   const [scanProgress, setScanProgress] = useState(null);
+  const activeScanObserved = useRef(false);
   const [hasNewReport, setHasNewReport] = useState(false);
   const [initialSeverity, setInitialSeverity] = useState("");
   const [initialSearchTerm, setInitialSearchTerm] = useState("");
@@ -303,7 +314,24 @@ export default function App(initialData) {
     setScanState("loading");
     setScanProgress(null);
     setSyncComplete(false);
+    activeScanObserved.current = false;
     try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      let followExisting;
+      try {
+        followExisting = await shouldFollowScan(async () => {
+          const response = await api.getScanStatus(instanceInfo.course.id, controller.signal);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return await response.json();
+        }, () => activeScanObserved.current);
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (followExisting) {
+        setScanState("following");
+        return;
+      }
       const response = await (force ? fullRescan() : scanCourse());
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
@@ -394,6 +422,7 @@ export default function App(initialData) {
         if (!["idle", "running", "complete", "failed"].includes(data.status)) {
           throw new Error("Invalid scan status");
         }
+        if (data.active === true) activeScanObserved.current = true;
         if (data.status === "running") setScanProgress(data);
         if (scanState === "following") {
           if (data.active === true) {

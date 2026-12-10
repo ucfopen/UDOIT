@@ -403,9 +403,9 @@ export default class Api {
     });
   }
 
-  getScanStatus(courseId) {
+  getScanStatus(courseId, signal) {
     const url = `${this.apiUrl}${this.endpoints.scanStatus}`.replace("{course}", courseId);
-    return fetch(url, { method: "GET", credentials: "include", cache: "no-store" });
+    return fetch(url, { method: "GET", credentials: "include", cache: "no-store", signal });
   }
 
   scanLmsCourse(lmsCourseId) {
