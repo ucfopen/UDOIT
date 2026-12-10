@@ -14,6 +14,8 @@
   "menu.settings": "Settings",
   "menu.admin.courses": "Courses",
   "menu.admin.users": "Users",
+  "admin.warning.development": "The Admin Panel is still under development and data may not be available.",
+  "admin.warning.proceed": "Proceed",
   "admin.nav.dashboard": "Dashboard",
   "admin.nav.courses": "Courses",
   "admin.search.account_placeholder": "Search for an account",
