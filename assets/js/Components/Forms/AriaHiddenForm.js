@@ -28,14 +28,14 @@ export default function AriaHiddenForm({
     const element = Html.toElement(html)
     
     const fixed = activeIssue.newHtml && activeIssue.status > 0;
-    const reviewed = Html.hasClass(element, activeIssue.ignoreClass);
+    const reviewed = Html.hasAttribute(element, 'aria-hidden');
     let startingOption = '';
 
-    if (reviewed) {
-      startingOption = FORM_OPTIONS.MARK_AS_REVIEWED;
-    }
     if (fixed) {
       startingOption = FORM_OPTIONS.REMOVE_HIDDEN;
+      if (reviewed) {
+        startingOption = FORM_OPTIONS.MARK_AS_REVIEWED;
+      }
     }
     setActiveOption(startingOption)
 

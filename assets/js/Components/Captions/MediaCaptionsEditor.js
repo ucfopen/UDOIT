@@ -22,7 +22,7 @@ import OptionFeedback from "../Widgets/OptionFeedback";
 import mediaCaptionsProcessing from "./mediaCaptionsProcessing";
 import useWaveformKeyboard from "./useWaveformKeyboard";
 
-import Api from '../../Services/Api';
+import { api } from "../../Services/Api";
 import { parseVTT, buildVttText, vttToS, formatTimeVTT, formatVTTTime } from "../../Services/Captions";
 import { DEFAULT_USER_SETTINGS } from "../../Services/Constants";
 import { primaryLanguages } from '../../Services/Lang';
@@ -124,10 +124,6 @@ export default function MediaCaptionsEditor({
     setErrorDetails("");
     setCues([]);
 
-    if (fileData?.metadata?.media_entry_id) {
-      console.log("Found media_entry_id in LMS file data metadata:", fileData.metadata.media_entry_id);
-    }
-
     const tracks = document.querySelector("video")?.textTracks;
     if (tracks && tracks.length > 0) {
       for (const track of tracks) {
@@ -154,7 +150,6 @@ export default function MediaCaptionsEditor({
     }
     const mediaEntryId = file.fileData.metadata.media_entry_id;
 
-    const api = new Api(instanceInfo);
     const responseStr = await api.getMediaTracks(mediaEntryId);
     const response = await responseStr.json();
     if (response.errors && response.errors.length > 0) {
@@ -254,7 +249,6 @@ export default function MediaCaptionsEditor({
     }
     setFileTotalSize(fileSize);
     try {
-      let api = new Api(instanceInfo);
       const response = await api.downloadFile(lmsFileId, contentType);
       if (!response?.ok || !response.body) {
         throw new Error(`Media download failed with status ${response?.status || 'unknown'}`);
@@ -530,14 +524,8 @@ export default function MediaCaptionsEditor({
       setWaveError("");
       setIsLoading(false);
     },
-    [cues, handleWaveformClick]
+    [cues]
   );
-
-  const setVideoTime = (seconds) => {
-    const video = videoElRef.current;
-    if (!video) return;
-    video.currentTime = seconds;
-  };
 
   const handleSelectCueId = useCallback((i) => {
     if (activeSettingsIndex !== i) {

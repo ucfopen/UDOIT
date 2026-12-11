@@ -96,7 +96,7 @@ export default function SettingsPage({
 
     <div className="page-container">
       <div className="settings-column">
-        <div className="callout-container flex-column settings-container">
+        <div className="callout-container flex-column settings-container gap-2">
 
           <h2>{t('settings.title.display')}</h2>
           
@@ -120,15 +120,14 @@ export default function SettingsPage({
             />
           </div>
 
-          <div className='settings-row'>
-            <label id='slider-label-textSpacing'>{t('settings.label.text_spacing')}</label>
+          <label className='settings-row'>
+            <div id='slider-label-textSpacing'>{t('settings.label.text_spacing')}</div>
             <input
               id='textSpacing'
-              aria-labelledby='slider-label-textSpacing'
               type='range'
               min='0'
               max='100'
-              step='1'
+              step='2'
               value={textSpacing}
               onChange={(e) => setTextSpacing(e.target.value)}
               onMouseUp={handleTextSpacingSlider}
@@ -136,7 +135,7 @@ export default function SettingsPage({
               onBlur={handleTextSpacingSlider}
               onKeyUp={handleTextSpacingSlider}
             />
-          </div>
+          </label>
 
           <label className="settings-row">
             <div>{t('settings.label.dark_mode')}</div>
@@ -172,17 +171,14 @@ export default function SettingsPage({
       </div>
 
       <div className="about-column">
-        <div className="callout-container flex-column gap-2">
+        <div className="callout-container flex-column justify-content-center text-center gap-2">
           <div>
             <h2 aria-label={t('udoit')}>
               <img src={preferences.darkMode ? UDOITLogoDark : UDOITLogo} aria-hidden="true" className="udoit-logo"/>
             </h2>
             <div className="subtext version-number">{t('welcome.version')} {instanceInfo.versionNumber}</div>
           </div>
-          {/* Replace the link below with the official UDOIT documentation site once it is available
-          <a href='https://ucfopen.github.io/udoit.info/' target='_blank' rel='noopener noreferrer'>{t('settings.label.about_udoit')}</a>*/}
-
-          <a href='https://ucf.service-now.com/ucfit?id=kb_article_view&sys_kb_id=408fe7021bb162102fc664a2604bcb3e&table=kb_knowledge&searchTerm=Udoit' target='_blank' rel='noopener noreferrer'>{t('settings.label.about_udoit')}</a>
+          <a href='https://ucfopen.github.io/udoit.info/' target='_blank' rel='noopener noreferrer'>{t('settings.label.about_udoit')}</a>
           <a href='https://ucfopen.github.io/' target='_blank' rel='noopener noreferrer'>{t('settings.label.about_ucfopen')}</a>
         </div>
 
