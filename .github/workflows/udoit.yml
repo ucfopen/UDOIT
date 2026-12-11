@@ -64,9 +64,6 @@ jobs:
       - name: Yarn install
         run: yarn install
 
-      - name: Check NODE_ENV
-        run: printf 'NODE_ENV=%s\n' "${NODE_ENV-<unset>}"
-
       - name: Yarn build
         run: yarn build
 
