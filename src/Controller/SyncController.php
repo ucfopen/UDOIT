@@ -96,12 +96,7 @@ class SyncController extends ApiController
 
             $response->setData($reportArr);
 
-            $reportData = json_decode($report->getData());
-            if (isset($reportData->itemsScanned) && $reportData->itemsScanned > 0) {
-                $response->addMessage('msg.new_content', 'success', 5000);
-            } else {
-                $response->addMessage('msg.no_new_content', 'success', 5000);
-            }
+            $response->addMessage('msg.sync.completed', 'success', 5000);
             $progress->finish($course->getId(), 'complete');
         } catch (\Throwable $e) {
             if ($started) {
