@@ -40,11 +40,6 @@ class SessionService
             $uuid = $this->request->headers->get('X-AUTH-TOKEN');
         }
 
-        // Check request GET params
-        if (!$uuid) {
-            $uuid = $this->request->query->get('auth_token');
-        }
-
         // Check PHP session for a UUID
         if (!$uuid) {
             $uuid = $this->request->cookies->get('AUTH_TOKEN');
@@ -79,11 +74,6 @@ class SessionService
         // Check request header
         if (!$uuid) {
             $uuid = $this->request->headers->get('X-AUTH-TOKEN');
-        }
-
-        // Check request GET params
-        if (!$uuid) {
-            $uuid = $this->request->query->get('auth_token');
         }
 
         // Check PHP session for a UUID
