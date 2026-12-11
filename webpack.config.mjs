@@ -44,6 +44,10 @@ Encore.setOutputPath('public/build')
 
   .enableReactPreset()
 
+  .configureLoaderRule('javascript', (rule) => {
+    rule.use[0].options.envName = Encore.isProduction() ? 'production' : 'development';
+  })
+
   .configureBabel(null, function (babelConfig) {
 
     babelConfig.plugins = [

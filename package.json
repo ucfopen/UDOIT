@@ -35,6 +35,7 @@
         "dev": "encore dev",
         "watch": "yarn install && encore dev --watch",
         "build": "encore production --progress",
+        "test:build-config": "node --test tests/webpack-config.test.mjs",
         "test": "IGNORE_CONSOLE_ERRORS=1 IGNORE_CONSOLE_WARNINGS=1 jest",
         "test:noErrors": "IGNORE_CONSOLE_ERRORS=1 jest",
         "test:noWarns": "IGNORE_CONSOLE_WARNINGS=1 jest",

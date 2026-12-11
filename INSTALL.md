@@ -194,6 +194,8 @@ To build the JavaScript files for production, run the command:
 
     yarn build
 
+Deploy the resulting `public/build` assets together, and refresh any cached assets after deployment. Use `yarn dev` only for development builds.
+
 ## Testing successful installation
 While UDOIT is an LTI tool that only functions fully within an LMS, you can plug the following URL in your browser to test if UDOIT is installed correctly:
 
