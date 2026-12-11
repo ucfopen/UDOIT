@@ -984,6 +984,21 @@
     }
   }
 
+  .navigation-breadcrumb {
+    font-size: calc(.8 * var(--font-size));
+    font-weight: 400;
+    margin-inline-start: calc(0.5 * var(--spacer));
+    margin-inline-end: calc(0.5 * var(--spacer));
+
+    &.linked{
+      &:hover{
+        text-decoration: underline;
+        cursor: pointer;
+      }
+    }
+
+  }
+
   .ufixit-widget code,
   .ufixit-widget-dialog code,
   .ufixit-learn-container code,
@@ -1056,6 +1071,7 @@
     margin: 0 auto;
     padding: 0 1em 1em 1em;
   }
+
 }
 
 @layer udoit-component {

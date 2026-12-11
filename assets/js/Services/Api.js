@@ -7,6 +7,8 @@ export default class Api {
         adminCourseReport: '/api/admin/courses/{course}/reports/full',
         adminReport: '/api/admin/courses/{course}/reports/latest',
         adminReportHistory: '/api/admin/reports/account/{account}/term/{term}',
+        adminReportsIssues: '/api/admin/reports/account/{account}/term/{term}',
+        adminSubAccounts: '/api/admin/accounts/{lmsAccountId}',
         adminUser: '/api/admin/users',
 
         getMediaTracks: '/api/media/{mediaId}/tracks',
@@ -20,8 +22,8 @@ export default class Api {
         downloadFile: '/api/files/{file}/download',
         fullRescan: '/api/sync/rescan/{course}',
         postFile: '/api/files/{file}/post',
-        saveIssue: '/api/issues/{issue}/save',
         reviewFile: '/api/files/{file}/review',
+        saveIssue: '/api/issues/{issue}/save',
         scanContent: '/api/sync/content/{contentItem}?report={getReport}',
         scanCourse: '/api/sync/{course}',
         scanStatus: '/api/sync/status/{course}',
@@ -175,6 +177,21 @@ export default class Api {
   setInstanceInfo(instanceInfo) {
     this.instanceInfo = instanceInfo;
     this.apiUrl = instanceInfo.apiUrl;
+  }
+
+  getAdminReportsIssues(accountId, termId){
+    let url = `${this.apiUrl}${this.endpoints.adminReportsIssues}`;
+    url = url
+      .replace("{account}", accountId)
+      .replace("{term}", termId);
+
+    return this.fetchWithListeners(url, {
+      method: "GET",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
   }
 
   getReport(reportId) {
@@ -350,14 +367,15 @@ export default class Api {
     });
   }
 
-  getAdminCourses(filters) {
+  getAdminCourses(accountId, termId, params = {}) {
     let url = `${this.apiUrl}${this.endpoints.adminCourses}`;
     url = url
-      .replace("{account}", filters.accountId)
-      .replace("{term}", filters.termId);
+      .replace("{account}", accountId)
+      .replace("{term}", termId);
 
-    if (filters.includeSubaccounts) {
-      url += "?subaccounts=true";
+    const query = new URLSearchParams(params).toString();
+    if (query) {
+      url += `?${query}`;
     }
 
     return this.fetchWithListeners(url, {
@@ -369,18 +387,24 @@ export default class Api {
     });
   }
 
-  getAdminReport(courseId) {
-    let url = `${this.apiUrl}${this.endpoints.adminReport}`;
-    url = url.replace("{course}", courseId);
+  getAdminSubAccounts(accountId, search = "") {
+    let url = `${this.apiUrl}${this.endpoints.adminSubAccounts}`;
+    url = url.replace("{lmsAccountId}", accountId)
 
-    return this.fetchWithListeners(url, {
+    if (search) {
+      url += `?${new URLSearchParams({ search }).toString()}`;
+    }
+
+    return fetch(url, {
       method: "GET",
       credentials: "include",
       headers: {
         "Content-Type": "application/json",
       },
     });
+
   }
+
 
   getAdminUser() {
     let url = `${this.apiUrl}${this.endpoints.adminUser}`;
