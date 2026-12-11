@@ -409,21 +409,19 @@ class LtiController extends AbstractController
     // Returns User object, creates a new user if doesn't exist.
     protected function saveUserToSession(): void
     {
-        $user = null;
+        $domain = $this->session->get('iss');
+        $lmsUserId = $this->session->get('lms_user_id');
 
-        if ($this->session->get('userId')) {
-            return;
-        } else {
-            $domain = $this->session->get('iss');
-            $userId = $this->session->get('lms_user_id');
-
-            if ($domain && $userId) {
-                $user = $this->doctrine->getRepository(User::class)
-                    ->findOneBy(['username' => "{$domain}||{$userId}"]);
-            }
+        if (!$domain || !$lmsUserId) {
+            throw new \RuntimeException('LTI launch is missing the user identity.');
         }
 
-        if (empty($user)) {
+        $username = "{$domain}||{$lmsUserId}";
+
+        $user = $this->doctrine->getRepository(User::class)
+            ->findOneBy(['lmsUserId' => $lmsUserId]);
+
+        if (!$user) {
             $user = $this->createUser();
         }
 
