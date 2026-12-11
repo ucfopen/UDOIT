@@ -13,6 +13,7 @@ use App\Services\LmsApiService;
 use App\Services\LmsFetchService;
 use App\Services\EqualAccessService;
 use App\Services\ScannerService;
+use App\Services\ScanProgressService;
 use App\Services\SessionService;
 use App\Services\UtilityService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -44,13 +45,14 @@ class SyncController extends ApiController
         return (bool) $course->getLatestReport();
     }
 
-    private function executeScan(Course $course, SessionService $sessionService, LmsFetchService $lmsFetch, bool $force)
+    private function executeScan(Course $course, SessionService $sessionService, LmsFetchService $lmsFetch, ScanProgressService $progress, Request $request, bool $force)
     {
 
         $response = new ApiResponse();
         $user = $this->getUser();
         $reportArr = false;
 
+        $started = false;
         try {
             if (!$this->userHasCourseAccess($course, $sessionService)) {
                 throw new \Exception('msg.no_permissions');
@@ -63,7 +65,22 @@ class SyncController extends ApiController
                 throw new \Exception('msg.sync.course_inactive');
             }
 
-            $lmsFetch->refreshLmsContent($course, $user, $force);
+            if (!$progress->start($course->getId())) {
+                $response->setData(['scanInProgress' => true]);
+                return new JsonResponse($response);
+            }
+            $started = true;
+            // Native PHP sessions otherwise hold a lock for the entire scan,
+            // preventing the same user's progress requests from being served.
+            if ($request->hasSession() && $request->getSession()->isStarted()) {
+                $request->getSession()->save();
+            }
+            // A refresh closes the original browser request; let the scan
+            // finish so the new page can follow its status and load the report.
+            ignore_user_abort(true);
+            $lmsFetch->refreshLmsContent($course, $user, $force, function ($phase, $completed, $total) use ($progress, $course) {
+                $progress->update($course->getId(), $phase, $completed, $total);
+            });
 
             $report = $course->getLatestReport();
 
@@ -80,9 +97,13 @@ class SyncController extends ApiController
             $response->setData($reportArr);
 
             $response->addMessage('msg.sync.completed', 'success', 5000);
-        } catch (\Exception $e) {
+            $progress->finish($course->getId(), 'complete');
+        } catch (\Throwable $e) {
+            if ($started) {
+                $progress->finish($course->getId(), 'failed');
+            }
             if ('msg.course_scanning' === $e->getMessage()) {
-                $response->addMessage($e->getMessage(), 'info', 0, false);
+                $response->addMessage($e->getMessage(), 'error', 0);
             } else {
                 $response->addMessage($e->getMessage(), 'error', 0);
             }
@@ -92,17 +113,34 @@ class SyncController extends ApiController
     }
 
     #[Route('/api/sync/{course}', name: 'request_sync')]
-    public function requestSync(SessionService $sessionService, LmsFetchService $lmsFetch, Course $course)
+    public function requestSync(SessionService $sessionService, LmsFetchService $lmsFetch, ScanProgressService $progress, Course $course, Request $request)
     {
-        $force = ! $this->isCurrentVersion($course);
+        // A failed scan may have changed LMS metadata before it stopped.
+        // Revisit all content on retry rather than trusting incremental dates.
+        $force = ! $this->isCurrentVersion($course) || in_array($progress->get($course->getId())['status'], ['failed', 'running'], true);
 
-        return $this->executeScan($course, $sessionService, $lmsFetch, $force);
+        return $this->executeScan($course, $sessionService, $lmsFetch, $progress, $request, $force);
     }
 
     #[Route('/api/sync/rescan/{course}', name: 'full_rescan')]
-    public function fullCourseRescan(SessionService $sessionService, LmsFetchService $lmsFetch, Course $course)
+    public function fullCourseRescan(SessionService $sessionService, LmsFetchService $lmsFetch, ScanProgressService $progress, Course $course, Request $request)
     {
-        return $this->executeScan($course, $sessionService, $lmsFetch, true);
+        return $this->executeScan($course, $sessionService, $lmsFetch, $progress, $request, true);
+    }
+
+    #[Route('/api/sync/status/{course}', name: 'scan_status', methods: ['GET'])]
+    public function scanStatus(SessionService $sessionService, ScanProgressService $progress, Course $course): JsonResponse
+    {
+        if (!$this->userHasCourseAccess($course, $sessionService)) {
+            return new JsonResponse(['error' => 'msg.no_permissions'], 403);
+        }
+
+        $active = $progress->isActive($course->getId());
+        $status = $progress->get($course->getId());
+        $status['active'] = $active;
+        $response = new JsonResponse($status);
+        $response->headers->set('Cache-Control', 'no-store, private');
+        return $response;
     }
 
     #[Route('/api/sync/content/{contentItem}', name: 'content_sync', methods: ['GET'])]

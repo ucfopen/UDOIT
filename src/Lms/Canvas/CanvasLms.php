@@ -404,7 +404,7 @@ class CanvasLms implements LmsInterface
     }
 
     // Get content from Canvas and update content items
-    public function updateCourseContent(Course $course, User $user, $force = false): array
+    public function updateCourseContent(Course $course, User $user, $force = false, ?callable $progress = null): array
     {
         $output = new ConsoleOutput();
         $this->contentItemList = [];
@@ -414,6 +414,9 @@ class CanvasLms implements LmsInterface
         $scanFails = 0;
 
         foreach ($urls as $contentType => $url) {
+            // Special cases for discussion cause length of key too long otherwise
+            $phase = $contentType === 'discussion_topic' ? 'fetch_discussion' : 'fetch_' . $contentType;
+            $progress?->__invoke($phase, 0, 0);
             $response = $canvasApi->apiGet($url);
             $statusCode = $response->getStatusCode();
 
@@ -448,7 +451,8 @@ class CanvasLms implements LmsInterface
             }
         }
         if ($scanFails > 0) {
-            $this->util->createMessage('Failed to fetch {$scanFails} from LMS. Please try to rescan the course to account for all issues.', 'error', $course, $user);
+            $this->util->createMessage("Failed to fetch $scanFails content types from LMS. Please rescan the course.", 'error', $course, $user);
+            throw new \RuntimeException('msg.sync.error.api');
         }
         // push any updates made to content items to DB
         $this->entityManager->flush();

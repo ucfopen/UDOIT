@@ -64,7 +64,7 @@ class LmsFetchService {
      * 4) Link unchanged issues to new report
      * 5) Process updated content
      */
-    public function refreshLmsContent(Course $course, User $user, $force = false)
+    public function refreshLmsContent(Course $course, User $user, $force = false, ?callable $progress = null)
     {
         try {
             $output = new ConsoleOutput();
@@ -95,7 +95,7 @@ class LmsFetchService {
               2. ContentItems that are in our database but older than the LMS's versions are re-downloaded.
               3. ContentItems that are in the LMS but not in our database are added to our database.
             */
-            $contentItems = $lms->updateCourseContent($course, $user, $force);
+            $contentItems = $lms->updateCourseContent($course, $user, $force, $progress);
             $output->writeln("Found " . count($contentItems) . " updated content items in the LMS.");
 
             $contentSections = $lms->getCourseSections($course, $user);
@@ -105,11 +105,14 @@ class LmsFetchService {
 
             $output->writeln("Scanning ". count($contentItems) . " content items now...");
             /* Step 4: Process the updated content and link to report */
-            $this->scanContentItems($contentItems);
+            $scannableItems = array_values(array_filter($contentItems, fn ($item) => $item->getBody() !== null && $item->getBody() !== ''));
+            $progress?->__invoke('scanning', 0, count($scannableItems));
+            $this->scanContentItems($scannableItems, $progress);
 
             $output->writeln("Updating report now...");
             /* Step 5: Update report from all active issues */
-            $this->updateReport($course, $user);
+            $progress?->__invoke('reporting', 0, 0);
+            $this->updateReport($course, $user, count($contentItems));
 
             /* Save last_updated date on course */
             $course->setLastUpdated($this->util->getCurrentTime());
@@ -241,7 +244,7 @@ class LmsFetchService {
 
 
     // Performs scan on each Content Item.
-    private function scanContentItems(array $contentItems)
+    private function scanContentItems(array $contentItems, ?callable $progress = null)
     {
         $equalAccessReports = null;
 
@@ -249,6 +252,8 @@ class LmsFetchService {
         /** @var \App\Entity\ContentItem $contentItem */
 
         $index = 0;
+        $completed = 0;
+        $total = count($contentItems);
         foreach ($contentItems as $contentItem) {
             if($contentItem->getBody() == null) {
               continue; // Skip content items that have no body
@@ -265,6 +270,7 @@ class LmsFetchService {
                             $msg = $error . ', item = #' . $contentItem->getId();
                             $this->util->createMessage($msg, 'error', $contentItem->getCourse(), null, true);
                         }
+                        throw new \RuntimeException('msg.sync.failed');
                     }
 
                     // Add Issues to report
@@ -276,7 +282,11 @@ class LmsFetchService {
                           $this->createIssue($issue, $contentItem);
                         }
                     }
+                } else {
+                    throw new \RuntimeException('msg.sync.failed');
                 }
+                $completed++;
+                $progress?->__invoke('scanning', $completed, $total);
             }
             catch (\Exception $e) {
                 $this->util->createMessage($e->getMessage(), 'error', null, null, true);

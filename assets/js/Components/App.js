@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 
 import "../../css/udoit4-theme.css";
 import Header from "./Header";
@@ -13,6 +13,16 @@ import { analyzeReport } from "../Services/Report";
 import { DEFAULT_USER_SETTINGS, ISSUE_STATE } from "../Services/Constants";
 import { api } from "../Services/Api";
 
+async function shouldFollowScan(readStatus, hasObservedActiveScan) {
+  try {
+    const status = await readStatus();
+    return status?.active === true || hasObservedActiveScan();
+  } catch {
+    // The scan endpoint still performs the authoritative lock check.
+    return hasObservedActiveScan();
+  }
+}
+
 export default function App(initialData) {
   const [nextMessage, setNextMessage] = useState("");
   const [untranslatedMessage, setUntranslatedMessage] = useState("");
@@ -25,6 +35,9 @@ export default function App(initialData) {
 
   const [navigation, setNavigation] = useState("summary");
   const [syncComplete, setSyncComplete] = useState(false);
+  const [scanState, setScanState] = useState("loading");
+  const [scanProgress, setScanProgress] = useState(null);
+  const activeScanObserved = useRef(false);
   const [hasNewReport, setHasNewReport] = useState(false);
   const [initialSeverity, setInitialSeverity] = useState("");
   const [initialSearchTerm, setInitialSearchTerm] = useState("");
@@ -207,14 +220,6 @@ export default function App(initialData) {
   }, [analyzeReport, instanceInfo]);
 
   const handleNewReport = (data) => {
-    if (!data || !data.data) {
-      setSyncComplete(true);
-      setHasNewReport(false);
-      return;
-    }
-
-    let newReport = report;
-    let newHasNewReport = hasNewReport;
     if (data.messages) {
       data.messages.forEach((msg) => {
         if (msg.visible) {
@@ -222,16 +227,13 @@ export default function App(initialData) {
         }
       });
     }
-    if (data.data && data.data.id) {
-      newReport = data.data;
-      newHasNewReport = true;
+    if (data.errors?.length || !data.data?.id) {
+      throw new Error("Scan did not return a report");
     }
+    processNewReport(data.data);
     setSyncComplete(true);
-    setHasNewReport(newHasNewReport);
-
-    if (newHasNewReport) {
-      processNewReport(newReport);
-    }
+    setHasNewReport(true);
+    setScanState("success");
   };
 
   const handleNavigation = (newNavigation) => {
@@ -310,29 +312,45 @@ export default function App(initialData) {
     setContentItemCache(newContentItemCache);
   };
 
-  const handleFullCourseRescan = () => {
-    if (hasNewReport) {
-      setHasNewReport(false);
-      setSyncComplete(false);
+  const runScan = async (force = false) => {
+    setScanState("loading");
+    setScanProgress(null);
+    setSyncComplete(false);
+    activeScanObserved.current = false;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      let followExisting;
       try {
-        fullRescan()
-          .then((responseStr) => {
-            // Check for HTTP errors before parsing JSON
-            if (!responseStr.ok) {
-              return null;
-            }
-            return responseStr.json();
-          })
-          .then(handleNewReport);
-      } catch (error) {
-        addMessage({
-          message: `${t("msg.sync.failed")}: ${t(error)}`,
-          severity: "error",
-          visible: true,
-        });
-        console.error("Error scanning course:", error);
+        followExisting = await shouldFollowScan(async () => {
+          const response = await api.getScanStatus(instanceInfo.course.id, controller.signal);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return await response.json();
+        }, () => activeScanObserved.current);
+      } finally {
+        clearTimeout(timeout);
       }
+      if (followExisting) {
+        setScanState("following");
+        return;
+      }
+      const response = await (force ? fullRescan() : scanCourse());
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (data.data?.scanInProgress) {
+        setScanState("following");
+        return;
+      }
+      handleNewReport(data);
+    } catch (error) {
+      console.error("Error scanning course:", error);
+      setScanState("error");
+      setSyncComplete(true);
     }
+  };
+
+  const handleFullCourseRescan = () => {
+    if (scanState !== "loading") runScan(true);
   };
 
   const addSettingsClasses = () => {
@@ -387,25 +405,56 @@ export default function App(initialData) {
   }, [preferences, textSpacing]);
 
   useEffect(() => {
-    try {
-      scanCourse()
-        .then((responseStr) => {
-          // Check for HTTP errors before parsing JSON
-          if (!responseStr.ok) {
-            return null;
-          }
-          return responseStr.json();
-        })
-        .then(handleNewReport);
-    } catch (error) {
-      addMessage({
-        message: `${t("msg.sync.failed")}: ${t(error)}`,
-        severity: "error",
-        visible: true,
-      });
-      console.error("Error scanning course:", error);
-    }
+    runScan();
   }, [initialData.report, scanCourse]);
+
+  useEffect(() => {
+    if (scanState !== "loading" && scanState !== "following") return;
+    let active = true;
+    let polling = false;
+    let failures = 0;
+    const poll = async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        const response = await api.getScanStatus(instanceInfo.course.id);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (!active) return;
+        if (!["idle", "running", "complete", "failed"].includes(data.status)) {
+          throw new Error("Invalid scan status");
+        }
+        if (data.active === true) activeScanObserved.current = true;
+        if (data.status === "running") setScanProgress(data);
+        if (scanState === "following") {
+          if (data.active === true) {
+            failures = 0;
+            return;
+          }
+          if (data.status === "complete") {
+            const reportResponse = await api.getReport();
+            if (!reportResponse.ok) throw new Error(`HTTP ${reportResponse.status}`);
+            const reportData = await reportResponse.json();
+            if (active) handleNewReport(reportData);
+          } else if (data.status === "failed" || data.active === false) {
+            throw new Error("The scan did not complete");
+          }
+        }
+        failures = 0;
+      } catch (error) {
+        if (active && scanState === "following" && ++failures >= 3) {
+          console.error("Error following course scan:", error);
+          setScanState("error");
+          setSyncComplete(true);
+        }
+      } finally {
+        polling = false;
+      }
+    };
+    poll();
+    const timer = setInterval(poll, 2000);
+    return () => { active = false; clearInterval(timer); };
+  }, [scanState, instanceInfo.course.id]);
 
   useEffect(() => {
     const processServerResponse = (response) => {
@@ -434,6 +483,10 @@ export default function App(initialData) {
           instanceInfo={instanceInfo}
           preferences={preferences}
           syncComplete={syncComplete}
+          scanState={scanState}
+          scanProgress={scanProgress}
+          retryScan={() => runScan()}
+          hasNewReport={hasNewReport}
           setWelcomeClosed={setWelcomeClosed}
         />
       ) : (
@@ -451,7 +504,13 @@ export default function App(initialData) {
             id="main-content"
             aria-labelledby="pageTitle"
             tabIndex="-1"
-            >
+             >
+            {scanState === "error" && (
+              <div role="alert">
+                <p>{t('scan.error.previous_report')}</p>
+                <button className="btn-secondary" onClick={handleFullCourseRescan}>{t('scan.error.retry')}</button>
+              </div>
+            )}
             {"summary" === navigation && (
               <HomePage
                 t={t}
@@ -461,6 +520,7 @@ export default function App(initialData) {
                 quickIssues={quickIssues}
                 sessionIssues={sessionIssues}
                 syncComplete={syncComplete}
+                scanProgress={scanProgress}
                 handleFullCourseRescan={handleFullCourseRescan}
               />
             )}
