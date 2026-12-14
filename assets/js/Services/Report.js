@@ -341,20 +341,15 @@ const getReferenceFromSection = (contentSections, sectionId) => {
 
 export function analyzeReport(report) {
   let tempReport = {
-    issues: report.issues || 0,
-    potentialIssues: report.potentialIssues || 0,
-    unreviewedFiles: report.unreviewedFiles || 0,
-    issuesFixed: report.issuesFixed || 0,
-    issuesReviewed: report.issuesReviewed || 0,
-    potentialIssuesFixed: report.potentialIssuesFixed || 0,
-    potentialIssuesReviewed: report.potentialIssuesReviewed || 0,
-    reviewedFiles: report.reviewedFiles || 0,
-    highestScanRule: report.highestScanRule || '',
-    contentHandled:
-      (report.issuesFixed || 0) +
-      (report.issuesReviewed || 0) +
-      (report.potentialIssuesFixed || 0) +
-      (report.potentialIssuesReviewed || 0),
+    issues: 0,
+    issuesFixed: 0,
+    issuesReviewed: 0,
+    potentialIssues: 0,
+    potentialIssuesFixed: 0,
+    potentialIssuesReviewed: 0,
+    unreviewedFiles: 0,
+    reviewedFiles: 0,
+    highestScanRule: '',
     contentSections: [...report.contentSections],
     created: report.created || 0,
     files: { ...report.files },
@@ -365,22 +360,11 @@ export function analyzeReport(report) {
   let parsedDocuments = {};
   let activeIssues = [];
   let ignoredIssues = [];
-  let scanCounts = {
-    issues: 0,
-    issuesFixed: 0,
-    issuesReviewed: 0,
-    potentialIssues: 0,
-    potentialIssuesFixed: 0,
-    potentialIssuesReviewed: 0,
-    files: 0,
-    reviewedFiles: 0,
-  };
   let scanRules = {};
   let sessionIssues = {};
   let sessionFiles = {};
   let currentTime = new Date();
   let millisecondsInADay = 86400000; // 1000 * 60 * 60 * 24
-  let tempContentResolved = 0;
 
   const parser = new DOMParser()
   const fileReferences = {}
@@ -551,8 +535,6 @@ export function analyzeReport(report) {
       }
     }
     else {
-      tempContentResolved += 1
-
       if (issue.status === 2) {
         countType += 'Reviewed'
       }
@@ -560,7 +542,7 @@ export function analyzeReport(report) {
         countType += 'Fixed'
       }
     }
-    scanCounts[countType] += 1;
+    tempReport[countType] += 1;
 
     if (
       !usedContentItems[issue.contentItemId] &&
@@ -593,9 +575,9 @@ export function analyzeReport(report) {
 
   Object.values(report.files).forEach((file) => {
     if (file.reviewed) {
-      scanCounts.reviewedFiles += 1;
+      tempReport.reviewedFiles += 1;
     } else {
-      scanCounts.files += 1;
+      tempReport.unreviewedFiles += 1;
     }
 
     lmsIdToFileMap[file.lmsFileId] = file;
@@ -620,15 +602,12 @@ export function analyzeReport(report) {
     }
   })
 
-  tempReport.issues = activeIssues
-  tempReport.scanCounts = scanCounts
+  tempReport.issueData = activeIssues
   tempReport.scanRules = scanRules
   tempReport.files = {...report.files}
   tempReport.contentItems = usedContentItems
   tempReport.sessionIssues = sessionIssues
   tempReport.sessionFiles = sessionFiles
-  tempReport.reviewedFiles = scanCounts.reviewedFiles
-  tempReport.contentHandled = tempContentResolved
   tempReport.ignoredIssues = ignoredIssues
 
   return tempReport

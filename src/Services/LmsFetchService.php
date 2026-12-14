@@ -221,18 +221,6 @@ class LmsFetchService {
         $report->setUnreviewedFiles($unreviewedFiles);
         $report->setReviewedFiles($filesReviewed);
         $report->setHighestScanRule($highestScanRule);
-        // $report->setReady(false);
-        // $report->setErrors($errors);
-        // $report->setSuggestions($suggestions);
-        // $report->setContentFixed($contentFixed);
-        // $report->setContentResolved($contentResolved);
-        // $report->setFilesReviewed($filesReviewed);
-        // $report->setData(\json_encode([
-        //   'scanRules' => $scanRules, 
-        //   'scanCounts' => $scanCounts,
-        //   'itemsScanned' => $itemsScannedCount,
-        //   'versionNumber' => $this->version
-        // ]));
 
         $this->doctrine->getManager()->flush();
 

@@ -59,12 +59,12 @@ export default function HomePage({
   useEffect(() => {
     if (!hasNewReport) return
 
-    let tempTotalIssuesFixed = report.scanCounts.issuesFixed + report.scanCounts.issuesReviewed
-    let tempTotalPotentialIssuesFixed = report.scanCounts.potentialIssuesFixed + report.scanCounts.potentialIssuesReviewed
-    let tempTotalIssues = tempTotalIssuesFixed + report.scanCounts.issues
-    let tempTotalPotentialIssues = tempTotalPotentialIssuesFixed + report.scanCounts.potentialIssues
-    let tempTotalFilesReviewed = report.scanCounts.reviewedFiles
-    let tempTotalFiles = tempTotalFilesReviewed + report.scanCounts.files
+    let tempTotalIssuesFixed = report.issuesFixed + report.issuesReviewed
+    let tempTotalPotentialIssuesFixed = report.potentialIssuesFixed + report.potentialIssuesReviewed
+    let tempTotalIssues = tempTotalIssuesFixed + report.issues
+    let tempTotalPotentialIssues = tempTotalPotentialIssuesFixed + report.potentialIssues
+    let tempTotalFilesReviewed = report.reviewedFiles
+    let tempTotalFiles = report.reviewedFiles + report.unreviewedFiles
 
     const tempTotalCombined = tempTotalIssues + tempTotalPotentialIssues + tempTotalFiles
     const tempTotalCombinedFixed = tempTotalIssuesFixed + tempTotalPotentialIssuesFixed + tempTotalFilesReviewed

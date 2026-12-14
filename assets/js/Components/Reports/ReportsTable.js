@@ -86,16 +86,10 @@ export default function ReportsTable({ t, reports }) {
     }
 
     list = list.map((report) => {
-      if (report.scanCounts) {
-        report.knownBarriers = report.scanCounts.errors || 0;
-        report.potentialBarriers = report.scanCounts.potentials;
-        report.filesUnreviewed = report.scanCounts.files || 0;
-      } else {
-        report.knownBarriers = report.issues || 0;
-        report.potentialBarriers = report.potentialIssues || 0;
-        report.filesUnreviewed = report.unreviewedFiles || 0;
-      }
-      report.contentHandled = report.scanCounts?.resolved ||
+      report.knownBarriers = report.issues || 0;
+      report.potentialBarriers = report.potentialIssues || 0;
+      report.filesUnreviewed = report.unreviewedFiles || 0;
+      report.contentHandled =
         (report.issuesFixed || 0) +
         (report.issuesReviewed || 0) +
         (report.potentialIssuesFixed || 0) +
