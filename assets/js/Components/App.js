@@ -380,8 +380,7 @@ export default function App(initialData) {
         if (response.status === 401) {
           sessionExpiredMessageShown.current = true;
           addMessage({
-            message:
-              "Your login on this instance of UDOIT has expired. It seems you have logged in from a different device or tab. Please use it from there!",
+            message: t("msg.session.expired"),
             severity: "error",
             visible: true,
           });
