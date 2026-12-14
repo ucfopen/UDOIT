@@ -65,6 +65,13 @@ class SessionService
         return $this->userSession;
     }
 
+    public function createFreshSession(): UserSession
+    {
+        $this->userSession = $this->createSession();
+
+        return $this->userSession;
+    }
+
     public function hasSession(?string $uuid = null): bool
     {
         if (empty($uuid) && !empty($this->userSession)) {
@@ -92,14 +99,12 @@ class SessionService
         return !empty($this->userSession);
     }
 
-    public function removeExpiredSessions(): void
+    public function removeOtherSessionsForUser(int $userId, UserSession $sessionToKeep): void
     {
-        $userId = $this->userSession->get('userId');
-
         $userSessions = $this->sessionRepo->findByUser($userId);
 
         foreach ($userSessions as $userSess) {
-            if ($userSess != $this->userSession) {
+            if ($userSess->getUuid() !== $sessionToKeep->getUuid()) {
                 $this->doctrine->getManager()->remove($userSess);
             }
         }

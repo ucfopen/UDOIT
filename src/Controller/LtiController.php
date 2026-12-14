@@ -51,7 +51,9 @@ class LtiController extends AbstractController
     ) {
 
         $this->request = $request;
-        $this->session = $this->sessionService->getSession();
+        // Each LTI launch needs a distinct state and nonce. Do not select this
+        // launch session from a previous user's AUTH_TOKEN cookie or header.
+        $this->session = $this->sessionService->createFreshSession();
         $this->util = $util;
         $this->lmsApi = $lmsApi;
 
@@ -113,7 +115,10 @@ class LtiController extends AbstractController
         $this->saveUserToSession();
 
         // Remove old sessions
-        $sessionService->removeExpiredSessions();
+        $sessionService->removeOtherSessionsForUser(
+            (int) $this->session->get('userId'),
+            $this->session
+        );
 
         $authCookie = Cookie::create('AUTH_TOKEN')
             ->withValue($this->session->getUuid())
@@ -419,7 +424,7 @@ class LtiController extends AbstractController
         $username = "{$domain}||{$lmsUserId}";
 
         $user = $this->doctrine->getRepository(User::class)
-            ->findOneBy(['lmsUserId' => $lmsUserId]);
+            ->findOneBy(['username' => $username]);
 
         if (!$user) {
             $user = $this->createUser();
