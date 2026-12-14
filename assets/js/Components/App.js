@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 
 import "../../css/udoit4-theme.css";
 import Header from "./Header";
@@ -33,6 +33,8 @@ export default function App(initialData) {
   const [sessionFiles, setSessionFiles] = useState({});
   const [welcomeClosed, setWelcomeClosed] = useState(false);
   const [modalActive, setModalActive] = useState(false);
+  const sessionExpiredMessageShown = useRef(false);
+  const sessionCheckInFlight = useRef(false);
 
   // `t` is used for text/translation. It will return the translated string if it exists
   // in the settings.labels object.
@@ -351,18 +353,53 @@ export default function App(initialData) {
 
   // Every time the translation function changes, we need to recompute the page visibility listener.
   useEffect(() => {
-    const handleVisibilityChange = () => {
+    const handleVisibilityChange = async () => {
       if (document.hidden) {
         console.warn("UDOIT has lost focus. Course content may be changed.");
-      } else {
-        // There is probably a case for checking the page you're currently editing to make sure that there weren't any changes in the LMS.
-        // For now, just let the user know that they should refresh if they made changes.
-        addMessage({
-          message: t("msg.return_focus"),
-          severity: "info",
-          visible: true,
-        });
+        return;
       }
+
+      if (sessionExpiredMessageShown.current || sessionCheckInFlight.current) {
+        return;
+      }
+
+      sessionCheckInFlight.current = true;
+
+      try {
+        const settingsUrl = new URL("api/settings", window.location.href);
+        const response = await fetch(settingsUrl, {
+          method: "GET",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+        });
+
+        console.log(response)
+
+        if (response.status === 401) {
+          sessionExpiredMessageShown.current = true;
+          addMessage({
+            message:
+              "Your login on this instance of UDOIT has expired. It seems you have logged in from a different device or tab. Please use it from there!",
+            severity: "error",
+            visible: true,
+          });
+          return;
+        }
+      } catch (error) {
+        console.error("Failed to check UDOIT session:", error);
+      } finally {
+        sessionCheckInFlight.current = false;
+      }
+
+      // There is probably a case for checking the page you're currently editing to make sure that there weren't any changes in the LMS.
+      // For now, just let the user know that they should refresh if they made changes.
+      addMessage({
+        message: t("msg.return_focus"),
+        severity: "info",
+        visible: true,
+      });
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
