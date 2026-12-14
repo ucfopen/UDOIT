@@ -124,11 +124,12 @@ class ReportsController extends ApiController
                 'potentialIssuesReviewed' => 'setPotentialIssuesReviewed',
                 'unreviewedFiles' => 'setUnreviewedFiles',
                 'reviewedFiles' => 'setReviewedFiles',
+                'highestScanRule' => 'setHighestScanRule'
             ];
 
             foreach ($reportFields as $field => $setter) {
                 if (isset($data[$field])) {
-                    $report->{$setter}((int) $data[$field]);
+                    $report->{$setter}($data[$field]);
                 }
             }
 

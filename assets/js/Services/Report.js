@@ -349,7 +349,6 @@ export function analyzeReport(report) {
     potentialIssuesReviewed: 0,
     unreviewedFiles: 0,
     reviewedFiles: 0,
-    highestScanRule: '',
     contentSections: [...report.contentSections],
     created: report.created || 0,
     files: { ...report.files },
@@ -445,6 +444,13 @@ export function analyzeReport(report) {
     // By default, we assume the issue is included in the final report.
     let issueIgnored = false;
 
+    // The Review-Only form instead uses the scan rule to check for duplicates.
+    let formName = formNameFromRule(issue.scanRuleId);
+    if (formName === formNames.REVIEW_ONLY) {
+      formName = issue.scanRuleId;
+    }
+    issue.formName = formName;
+
     // If the issue is "unresolved" (0), we need to see if it exists in the relevant content item
     // and if it has the "phpally-ignore" or "udoit-ignore-rule-id" class. If so, we ignore it.
     if (issue.status === 0) {
@@ -490,12 +496,6 @@ export function analyzeReport(report) {
           contentItemXpathForm[contentItemId][issue.xpath] = [];
         }
 
-        // The Review-Only form instead uses the scan rule to check for duplicates.
-        let formName = formNameFromRule(issue.scanRuleId);
-        if (formName === formNames.REVIEW_ONLY) {
-          formName = issue.scanRuleId;
-        }
-
         if (contentItemXpathForm[contentItemId][issue.xpath].includes(formName)) {
           issueIgnored = true;
         }
@@ -527,11 +527,11 @@ export function analyzeReport(report) {
     let countType = (issue.type === 'error' ? 'issues' : 'potentialIssues');
 
     if(issue.status === 0) {
-      if(!(issue.scanRuleId in scanRules)) {
-        scanRules[issue.scanRuleId] = 1
+      if(!(issue.formName in scanRules)) {
+        scanRules[issue.formName] = 1
       }
       else {
-        scanRules[issue.scanRuleId] += 1
+        scanRules[issue.formName] += 1
       }
     }
     else {
@@ -602,6 +602,15 @@ export function analyzeReport(report) {
     }
   })
 
+  let highestScanRule = '';
+  let highestScanRuleCount = 0;
+  for(const [key, value] of Object.entries(scanRules)) {
+    if (scanRules[key] > highestScanRuleCount) {
+      highestScanRule = key;
+      highestScanRuleCount = value;
+    }
+  }
+
   tempReport.issueData = activeIssues
   tempReport.scanRules = scanRules
   tempReport.files = {...report.files}
@@ -609,6 +618,7 @@ export function analyzeReport(report) {
   tempReport.sessionIssues = sessionIssues
   tempReport.sessionFiles = sessionFiles
   tempReport.ignoredIssues = ignoredIssues
+  tempReport.highestScanRule = highestScanRule
 
   return tempReport
 }

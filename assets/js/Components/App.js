@@ -170,6 +170,7 @@ export default function App(initialData) {
         unreviewedFiles: tempReport.unreviewedFiles,
         reviewedFiles: tempReport.reviewedFiles,
         ignoredIssues: tempReport.ignoredIssues.map((issue) => issue.id),
+        highestScanRule: tempReport.highestScanRule,
       })
       .then((response) => response.json())
       .then((data) => {
