@@ -432,10 +432,11 @@ export default function App(initialData) {
             return;
           }
           if (data.status === "complete") {
-            const reportResponse = await api.getReport();
-            if (!reportResponse.ok) throw new Error(`HTTP ${reportResponse.status}`);
-            const reportData = await reportResponse.json();
-            if (active) handleNewReport(reportData);
+            const reportData = data;
+            if (active) {
+              handleNewReport(reportData);
+              setScanState("success");
+            }
           } else if (data.status === "failed" || data.active === false) {
             throw new Error("The scan did not complete");
           }
