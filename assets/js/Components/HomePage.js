@@ -59,38 +59,12 @@ export default function HomePage({
   useEffect(() => {
     if (!hasNewReport) return
 
-    let tempTotalIssues = 0
-    let tempTotalPotentialIssues = 0
-    let tempTotalIssuesFixed = 0
-    let tempTotalPotentialIssuesFixed = 0
-    let tempTotalFiles = 0
-    let tempTotalFilesReviewed = 0
-
-    if(report.issues && report.issues.length > 0) {
-      for (const i of report.issues){
-        if(i.type === 'error') {
-          tempTotalIssues += 1
-          if (i.status !== 0) {
-            tempTotalIssuesFixed += 1
-          }
-        }
-        else if (i.type === 'potential' || i.type === 'suggestion'){
-          tempTotalPotentialIssues +=1
-          if (i.status !== 0) {
-            tempTotalPotentialIssuesFixed += 1
-          }
-        }
-      }
-    }
-
-    if (report.files) {
-      for (const [key, fileData] of Object.entries(report.files)) {
-        tempTotalFiles += 1
-        if (fileData.reviewed) {
-          tempTotalFilesReviewed += 1
-        }
-      }
-    }
+    let tempTotalIssuesFixed = report.issuesFixed + report.issuesReviewed
+    let tempTotalPotentialIssuesFixed = report.potentialIssuesFixed + report.potentialIssuesReviewed
+    let tempTotalIssues = tempTotalIssuesFixed + report.issues
+    let tempTotalPotentialIssues = tempTotalPotentialIssuesFixed + report.potentialIssues
+    let tempTotalFilesReviewed = report.reviewedFiles
+    let tempTotalFiles = report.reviewedFiles + report.unreviewedFiles
 
     const tempTotalCombined = tempTotalIssues + tempTotalPotentialIssues + tempTotalFiles
     const tempTotalCombinedFixed = tempTotalIssuesFixed + tempTotalPotentialIssuesFixed + tempTotalFilesReviewed

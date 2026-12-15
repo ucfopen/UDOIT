@@ -73,8 +73,6 @@ export default function CoursePage({
         course.publicUrl !== "---" && course.publicUrl !== "-"
           ? course.publicUrl
           : null;
-      const scanCounts = course.latestReport?.scanCounts || {};
-      const barriers = scanCounts.errors || 0;
       let row = {
         id: course.id,
         course,

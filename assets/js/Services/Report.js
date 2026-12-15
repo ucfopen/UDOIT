@@ -341,20 +341,14 @@ const getReferenceFromSection = (contentSections, sectionId) => {
 
 export function analyzeReport(report) {
   let tempReport = {
-    issues: report.issues || 0,
-    potentialIssues: report.potentialIssues || 0,
-    unreviewedFiles: report.unreviewedFiles || 0,
-    issuesFixed: report.issuesFixed || 0,
-    issuesReviewed: report.issuesReviewed || 0,
-    potentialIssuesFixed: report.potentialIssuesFixed || 0,
-    potentialIssuesReviewed: report.potentialIssuesReviewed || 0,
-    reviewedFiles: report.reviewedFiles || 0,
-    highestScanRule: report.highestScanRule || '',
-    contentHandled:
-      (report.issuesFixed || 0) +
-      (report.issuesReviewed || 0) +
-      (report.potentialIssuesFixed || 0) +
-      (report.potentialIssuesReviewed || 0),
+    issues: 0,
+    issuesFixed: 0,
+    issuesReviewed: 0,
+    potentialIssues: 0,
+    potentialIssuesFixed: 0,
+    potentialIssuesReviewed: 0,
+    unreviewedFiles: 0,
+    reviewedFiles: 0,
     contentSections: [...report.contentSections],
     created: report.created || 0,
     files: { ...report.files },
@@ -365,18 +359,11 @@ export function analyzeReport(report) {
   let parsedDocuments = {};
   let activeIssues = [];
   let ignoredIssues = [];
-  let scanCounts = {
-    errors: 0,
-    potentials: 0,
-    suggestions: 0,
-    files: 0,
-  };
   let scanRules = {};
   let sessionIssues = {};
   let sessionFiles = {};
   let currentTime = new Date();
   let millisecondsInADay = 86400000; // 1000 * 60 * 60 * 24
-  let tempContentResolved = 0;
 
   const parser = new DOMParser()
   const fileReferences = {}
@@ -457,6 +444,13 @@ export function analyzeReport(report) {
     // By default, we assume the issue is included in the final report.
     let issueIgnored = false;
 
+    // The Review-Only form instead uses the scan rule to check for duplicates.
+    let formName = formNameFromRule(issue.scanRuleId);
+    if (formName === formNames.REVIEW_ONLY) {
+      formName = issue.scanRuleId;
+    }
+    issue.formName = formName;
+
     // If the issue is "unresolved" (0), we need to see if it exists in the relevant content item
     // and if it has the "phpally-ignore" or "udoit-ignore-rule-id" class. If so, we ignore it.
     if (issue.status === 0) {
@@ -502,12 +496,6 @@ export function analyzeReport(report) {
           contentItemXpathForm[contentItemId][issue.xpath] = [];
         }
 
-        // The Review-Only form instead uses the scan rule to check for duplicates.
-        let formName = formNameFromRule(issue.scanRuleId);
-        if (formName === formNames.REVIEW_ONLY) {
-          formName = issue.scanRuleId;
-        }
-
         if (contentItemXpathForm[contentItemId][issue.xpath].includes(formName)) {
           issueIgnored = true;
         }
@@ -527,38 +515,41 @@ export function analyzeReport(report) {
 
     if (!issueIgnored) {
       activeIssues.push(issue);
-
-      if(issue.status === 0) {
-        if(issue.type === 'error') {
-          scanCounts.errors += 1
-        }
-        else if(issue.type === 'potential') {
-          scanCounts.potentials += 1
-        }
-        else if(issue.type === 'suggestion') {
-          scanCounts.suggestions += 1
-        }
-
-        if(!(issue.scanRuleId in scanRules)) {
-          scanRules[issue.scanRuleId] = 1
-        }
-        else {
-          scanRules[issue.scanRuleId] += 1
-        }
-      }
-      else {
-        tempContentResolved += 1
-      }
-
-      if (
-        !usedContentItems[issue.contentItemId] &&
-        report.contentItems[issue.contentItemId]
-      ) {
-        usedContentItems[issue.contentItemId] =
-          report.contentItems[issue.contentItemId];
-      }
     } else {
       ignoredIssues.push(issue);
+    }
+  });
+
+  activeIssues = groupListIssues(activeIssues, parsedDocuments);
+
+  activeIssues.forEach((issue) => {
+
+    let countType = (issue.type === 'error' ? 'issues' : 'potentialIssues');
+
+    if(issue.status === 0) {
+      if(!(issue.formName in scanRules)) {
+        scanRules[issue.formName] = 1
+      }
+      else {
+        scanRules[issue.formName] += 1
+      }
+    }
+    else {
+      if (issue.status === 2) {
+        countType += 'Reviewed'
+      }
+      else {
+        countType += 'Fixed'
+      }
+    }
+    tempReport[countType] += 1;
+
+    if (
+      !usedContentItems[issue.contentItemId] &&
+      report.contentItems[issue.contentItemId]
+    ) {
+      usedContentItems[issue.contentItemId] =
+        report.contentItems[issue.contentItemId];
     }
   });
 
@@ -582,12 +573,11 @@ export function analyzeReport(report) {
     }
   })
 
-  let tempFilesReviewed = 0;
   Object.values(report.files).forEach((file) => {
     if (file.reviewed) {
-      tempFilesReviewed += 1;
+      tempReport.reviewedFiles += 1;
     } else {
-      scanCounts.files += 1;
+      tempReport.unreviewedFiles += 1;
     }
 
     lmsIdToFileMap[file.lmsFileId] = file;
@@ -611,21 +601,24 @@ export function analyzeReport(report) {
       }
     }
   })
-  scanCounts.resolved = tempContentResolved
 
-  
-  activeIssues = groupListIssues(activeIssues, parsedDocuments);
-  
-  tempReport.issues = activeIssues
-  tempReport.scanCounts = scanCounts
+  let highestScanRule = '';
+  let highestScanRuleCount = 0;
+  for(const [key, value] of Object.entries(scanRules)) {
+    if (scanRules[key] > highestScanRuleCount) {
+      highestScanRule = key;
+      highestScanRuleCount = value;
+    }
+  }
+
+  tempReport.issueData = activeIssues
   tempReport.scanRules = scanRules
   tempReport.files = {...report.files}
   tempReport.contentItems = usedContentItems
   tempReport.sessionIssues = sessionIssues
   tempReport.sessionFiles = sessionFiles
-  tempReport.reviewedFiles = tempFilesReviewed
-  tempReport.contentHandled = tempContentResolved
   tempReport.ignoredIssues = ignoredIssues
+  tempReport.highestScanRule = highestScanRule
 
   return tempReport
 }
