@@ -72,6 +72,15 @@ class UserSession implements JsonSerializable
         return $this;
     }
 
+    public function removeData(string $key): self
+    {
+        $data = $this->data ?? [];
+        unset($data[$key]);
+        $this->data = $data;
+
+        return $this;
+    }
+
     public function has($key)
     {
         return isset($this->data[$key]);

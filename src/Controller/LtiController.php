@@ -51,7 +51,9 @@ class LtiController extends AbstractController
     ) {
 
         $this->request = $request;
-        $this->session = $this->sessionService->getSession();
+        // Each LTI launch needs a distinct state and nonce. Do not select this
+        // launch session from a previous user's AUTH_TOKEN cookie or header.
+        $this->session = $this->sessionService->createFreshSession();
         $this->util = $util;
         $this->lmsApi = $lmsApi;
 
@@ -99,8 +101,10 @@ class LtiController extends AbstractController
             $this->util->exitWithMessage(sprintf('The "exp" provided is before the current time.'));
         }
 
-        // Id token must contain a nonce. Should verify that nonce has not been received within a certain time window
-        if (!$this->sessionService->verifyNonce($token->nonce)) {
+        // Id token must contain a nonce that is valid for this session and
+        // has not already been consumed.
+        if (!isset($token->nonce) || !is_string($token->nonce)
+            || !$this->sessionService->verifyNonce($this->session, $token->nonce)) {
             throw new \Exception("Invalid nonce!");
         }
 
@@ -111,7 +115,10 @@ class LtiController extends AbstractController
         $this->saveUserToSession();
 
         // Remove old sessions
-        $sessionService->removeExpiredSessions();
+        $sessionService->removeOtherSessionsForUser(
+            (int) $this->session->get('userId'),
+            $this->session
+        );
 
         $authCookie = Cookie::create('AUTH_TOKEN')
             ->withValue($this->session->getUuid())
@@ -407,21 +414,19 @@ class LtiController extends AbstractController
     // Returns User object, creates a new user if doesn't exist.
     protected function saveUserToSession(): void
     {
-        $user = null;
+        $domain = $this->session->get('iss');
+        $lmsUserId = $this->session->get('lms_user_id');
 
-        if ($this->session->get('userId')) {
-            return;
-        } else {
-            $domain = $this->session->get('iss');
-            $userId = $this->session->get('lms_user_id');
-
-            if ($domain && $userId) {
-                $user = $this->doctrine->getRepository(User::class)
-                    ->findOneBy(['username' => "{$domain}||{$userId}"]);
-            }
+        if (!$domain || !$lmsUserId) {
+            throw new \RuntimeException('LTI launch is missing the user identity.');
         }
 
-        if (empty($user)) {
+        $username = "{$domain}||{$lmsUserId}";
+
+        $user = $this->doctrine->getRepository(User::class)
+            ->findOneBy(['username' => $username]);
+
+        if (!$user) {
             $user = $this->createUser();
         }
 

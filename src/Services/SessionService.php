@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Entity\UserSession;
 use App\Repository\UserSessionRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -39,11 +40,6 @@ class SessionService
             $uuid = $this->request->headers->get('X-AUTH-TOKEN');
         }
 
-        // Check request GET params
-        if (!$uuid) {
-            $uuid = $this->request->query->get('auth_token');
-        }
-
         // Check PHP session for a UUID
         if (!$uuid) {
             $uuid = $this->request->cookies->get('AUTH_TOKEN');
@@ -69,6 +65,13 @@ class SessionService
         return $this->userSession;
     }
 
+    public function createFreshSession(): UserSession
+    {
+        $this->userSession = $this->createSession();
+
+        return $this->userSession;
+    }
+
     public function hasSession(?string $uuid = null): bool
     {
         if (empty($uuid) && !empty($this->userSession)) {
@@ -78,11 +81,6 @@ class SessionService
         // Check request header
         if (!$uuid) {
             $uuid = $this->request->headers->get('X-AUTH-TOKEN');
-        }
-
-        // Check request GET params
-        if (!$uuid) {
-            $uuid = $this->request->query->get('auth_token');
         }
 
         // Check PHP session for a UUID
@@ -101,14 +99,12 @@ class SessionService
         return !empty($this->userSession);
     }
 
-    public function removeExpiredSessions(): void
+    public function removeOtherSessionsForUser(int $userId, UserSession $sessionToKeep): void
     {
-        $userId = $this->userSession->get('userId');
-
         $userSessions = $this->sessionRepo->findByUser($userId);
 
         foreach ($userSessions as $userSess) {
-            if ($userSess != $this->userSession) {
+            if ($userSess->getUuid() !== $sessionToKeep->getUuid()) {
                 $this->doctrine->getManager()->remove($userSess);
             }
         }
@@ -138,16 +134,46 @@ class SessionService
         return $nonce;
     }
 
-    public function verifyNonce(string $nonceToVerify): bool
+    public function verifyNonce(UserSession $session, string $nonceToVerify): bool
     {
-        $session = $this->getSession();
-        $nonceData = $session->get('nonce', false);
-        if ($nonceData) {
-            [$storedNonce, $timestamp] = $nonceData;
-            unset($session->getData()['nonce']);
-            $this->doctrine->getManager()->flush();
-            return time() - $timestamp < FIVE_MINUTES && $storedNonce === $nonceToVerify;
+        $entityManager = $this->doctrine->getManager();
+        $connection = $entityManager->getConnection();
+        $connection->beginTransaction();
+
+        try {
+            // Refresh under a write lock so concurrent callbacks cannot both
+            // validate the same in-memory nonce value.
+            $entityManager->refresh($session, LockMode::PESSIMISTIC_WRITE);
+
+            $sessionData = $session->getData() ?? [];
+            $nonceData = $sessionData['nonce'] ?? null;
+
+            // Consume the nonce whether it is valid or not, and persist the
+            // removal before returning a validation result.
+            if (array_key_exists('nonce', $sessionData)) {
+                $session->removeData('nonce');
+                $entityManager->flush();
+            }
+
+            $connection->commit();
+        } catch (\Throwable $exception) {
+            $connection->rollBack();
+            throw $exception;
         }
-        return false;
+
+        if (
+            !is_array($nonceData)
+            || !isset($nonceData[0], $nonceData[1])
+            || !is_string($nonceData[0])
+            || !is_int($nonceData[1])
+        ) {
+            return false;
+        }
+
+        $now = time();
+
+        return $nonceData[1] <= $now
+            && $now - $nonceData[1] < FIVE_MINUTES
+            && hash_equals($nonceData[0], $nonceToVerify);
     }
 }

@@ -19,13 +19,12 @@ class UserSessionRepository extends ServiceEntityRepository
         parent::__construct($registry, UserSession::class);
     }
 
-    public function findByUser($userId)
+    public function findByUser(int $userId): array
     {
-        return $this->createQueryBuilder('u')
-            ->andWhere('CAST(u.data AS TEXT) LIKE :val')
-            ->setParameter('val', "%\"userId\": {$userId}%")
-            ->getQuery()
-            ->getResult();
+        return array_values(array_filter(
+            $this->findAll(),
+            static fn (UserSession $session): bool => (string) $session->get('userId') === (string) $userId
+        ));
     }
 
     // Returns an array of UserSession objects
