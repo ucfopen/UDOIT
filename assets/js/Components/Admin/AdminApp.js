@@ -9,8 +9,8 @@ import ProgressIcon from "../Icons/ProgressIcon";
 import SearchIcon from "../Icons/SearchIcon";
 import CloseIcon from "../Icons/CloseIcon";
 import "../../../css/udoit4-theme.css";
-import { api } from "../../Services/Api";
 import "./AdminPage.css";
+import { api } from "../../Services/Api";
 
 const EMPTY_DASHBOARD_STATS = {
   loading: false,
@@ -608,10 +608,6 @@ export default function AdminApp(data = {}) {
       setLoadingAccountSearch(false)
     }
   }
-
-  useEffect(() => {
-    api.setInstanceInfo(instanceInfo);
-  }, [instanceInfo]);
 
   if (!hasProceeded) {
     return (

@@ -53,7 +53,6 @@ class User implements UserInterface, JsonSerializable
     private $lastLogin;
 
     #[ORM\OneToMany(targetEntity: Report::class, mappedBy: "user")]
-
     private $reports;
 
 

@@ -4,7 +4,8 @@ export default class Api {
       this.endpoints = {
         adminCourses: '/api/admin/courses/account/{account}/term/{term}',
         adminCourseReport: '/api/admin/courses/{course}/reports/full',
-        adminReportHistory: '/api/admin/reports/account/{account}/term/{term}',
+        adminReportsIssues: '/api/admin/reports/account/{account}/term/{term}',
+        adminSubAccounts: '/api/admin/accounts/{lmsAccountId}',
         adminUser: '/api/admin/users',
         getMediaTracks: '/api/media/{mediaId}/tracks',
         getIssueContent: '/api/issues/{issue}/content',
@@ -17,8 +18,8 @@ export default class Api {
         downloadFile: '/api/files/{file}/download',
         fullRescan: '/api/sync/rescan/{course}',
         postFile: '/api/files/{file}/post',
-        saveIssue: '/api/issues/{issue}/save',
         reviewFile: '/api/files/{file}/review',
+        saveIssue: '/api/issues/{issue}/save',
         scanContent: '/api/sync/content/{contentItem}?report={getReport}',
         scanCourse: '/api/sync/{course}',
         setMediaTracks: '/api/media/{mediaId}/settracks',
@@ -124,21 +125,7 @@ export default class Api {
   }
 
   getAdminReportHistory(filters) {
-      let url = `${this.apiUrl}${this.endpoints.adminReportHistory}`
-      url = url.replace('{account}', filters.accountId)
-          .replace('{term}', filters.termId)
-
-      if (filters.includeSubaccounts) {
-          url += '?subaccounts=true'
-      }
-
-      return fetch(url, {
-          method: 'GET',
-          credentials: 'include',
-          headers: {
-              'Content-Type': 'application/json',
-          },
-      });
+      return this.getAdminReportsIssues(filters.accountId, filters.termId);
   }
 
   getCourseReport(courseId) {

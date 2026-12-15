@@ -89,7 +89,8 @@ We provide a fast and simple way of setting up a local UDOIT instance through Do
 
 If upgrading an existing Docker setup, stop and remove the old `udoit-yarn` container (`docker stop udoit-yarn && docker rm udoit-yarn`) before running `make rebuild` to rebuild the PHP and web images. Otherwise, the old watcher can interfere with the new one.
 
-#### 4. Create the encryption key
+#### 3. Create the encryption key
+
 Once the containers are initialized, run the following command:
 
 ```
@@ -101,7 +102,7 @@ You **must** generate a key, otherwise UDOIT will not start correctly.
 
 If you're an existing user of UDOIT and you need to rotate your keys (such as in cases where you believe your keys may have been compromised), please visit the [Rotating Keys](https://github.com/ucfopen/UDOIT/wiki/Rotating-Keys) page in the UDOIT wiki for more information.
 
-#### 5. Set Up Database
+#### 4. Set Up Database
 
 The following command applies migrations necessary to set up the database to store all UDOIT data. Please make sure the containers have fully spun up before running this command.
 ```
