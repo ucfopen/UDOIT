@@ -13,6 +13,7 @@ use App\Services\LmsApiService;
 use App\Services\LmsFetchService;
 use App\Services\EqualAccessService;
 use App\Services\ScannerService;
+use App\Services\ScanProgressService;
 use App\Services\SessionService;
 use App\Services\UtilityService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -21,6 +22,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpKernel\KernelEvents;
 
 class SyncController extends ApiController
 {
@@ -44,7 +47,7 @@ class SyncController extends ApiController
         return (bool) $course->getLatestReport();
     }
 
-    private function executeScan(Course $course, SessionService $sessionService, LmsFetchService $lmsFetch, bool $force)
+    private function executeScan(Course $course, LmsFetchService $lmsFetch, ScanProgressService $progress, bool $force)
     {
 
         $response = new ApiResponse();
@@ -52,18 +55,9 @@ class SyncController extends ApiController
         $reportArr = false;
 
         try {
-            if (!$this->userHasCourseAccess($course, $sessionService)) {
-                throw new \Exception('msg.no_permissions');
-            }
-            if ($course->isDirty()) {
-                throw new \Exception('msg.course_scanning');
-            }
-            if (!$course->isActive()) {
-                $response->setData(0);
-                throw new \Exception('msg.sync.course_inactive');
-            }
-
-            $lmsFetch->refreshLmsContent($course, $user, $force);
+            $lmsFetch->refreshLmsContent($course, $user, $force, function ($phase, $completed, $total) use ($progress, $course) {
+                $progress->update($course->getId(), $phase, $completed, $total);
+            });
 
             $report = $course->getLatestReport();
 
@@ -79,10 +73,11 @@ class SyncController extends ApiController
 
             $response->setData($reportArr);
 
-            $response->addMessage('msg.sync.completed', 'success', 5000);
-        } catch (\Exception $e) {
+            $progress->finish($course->getId(), 'complete', 1);
+        } catch (\Throwable $e) {
+            $progress->finish($course->getId(), 'failed');
             if ('msg.course_scanning' === $e->getMessage()) {
-                $response->addMessage($e->getMessage(), 'info', 0, false);
+                $response->addMessage($e->getMessage(), 'error', 0);
             } else {
                 $response->addMessage($e->getMessage(), 'error', 0);
             }
@@ -91,18 +86,97 @@ class SyncController extends ApiController
         return new JsonResponse($response);
     }
 
-    #[Route('/api/sync/{course}', name: 'request_sync')]
-    public function requestSync(SessionService $sessionService, LmsFetchService $lmsFetch, Course $course)
+    private function startScan(Course $course, SessionService $sessionService, LmsFetchService $lmsFetch, ScanProgressService $progress, Request $request, EventDispatcherInterface $events, bool $force): JsonResponse
     {
-        $force = ! $this->isCurrentVersion($course);
+        $response = new ApiResponse();
+        $started = false;
 
-        return $this->executeScan($course, $sessionService, $lmsFetch, $force);
+        try {
+            if (!$this->userHasCourseAccess($course, $sessionService)) {
+                throw new \Exception('msg.no_permissions');
+            }
+            if ($course->isDirty()) {
+                throw new \Exception('msg.course_scanning');
+            }
+            if (!$course->isActive()) {
+                $response->setData(0);
+                throw new \Exception('msg.sync.course_inactive');
+            }
+            if (!$progress->start($course->getId())) {
+                $response->setData(['scanInProgress' => true]);
+                return new JsonResponse($response);
+            }
+            $started = true;
+
+            // Release the session lock so polling requests can proceed.
+            if ($request->hasSession() && $request->getSession()->isStarted()) {
+                $request->getSession()->save();
+            }
+            ignore_user_abort(true);
+
+            // This listener triggers the executeScan function when KernelEvents::TERMINATE occurs.
+            // That means that as soon as this thread is done and the response is returned.
+            // https://symfony.com/doc/current/event_dispatcher.html#creating-an-event-listener
+            // https://symfony.com/doc/current/components/http_kernel.html#8-the-kernel-terminate-event
+            $events->addListener(KernelEvents::TERMINATE, function () use ($course, $lmsFetch, $progress, $force) {
+                $this->executeScan($course, $lmsFetch, $progress, $force);
+            });
+            $response->setData(['scanInProgress' => true]);
+        } catch (\Throwable $e) {
+            if ($started) {
+                $progress->finish($course->getId(), 'failed');
+            }
+            $response->addMessage($e->getMessage(), 'error', 0);
+        }
+
+        return new JsonResponse($response);
+    }
+
+    #[Route('/api/sync/{course}', name: 'request_sync')]
+    public function requestSync(SessionService $sessionService, LmsFetchService $lmsFetch, ScanProgressService $progress, Course $course, Request $request, EventDispatcherInterface $events)
+    {
+        // A failed scan may have changed LMS metadata before it stopped.
+        // Revisit all content on retry rather than trusting incremental dates.
+        $force = ! $this->isCurrentVersion($course) || in_array($progress->get($course->getId())['status'], ['failed', 'running'], true);
+
+        return $this->startScan($course, $sessionService, $lmsFetch, $progress, $request, $events, $force);
     }
 
     #[Route('/api/sync/rescan/{course}', name: 'full_rescan')]
-    public function fullCourseRescan(SessionService $sessionService, LmsFetchService $lmsFetch, Course $course)
+    public function fullCourseRescan(SessionService $sessionService, LmsFetchService $lmsFetch, ScanProgressService $progress, Course $course, Request $request, EventDispatcherInterface $events)
     {
-        return $this->executeScan($course, $sessionService, $lmsFetch, true);
+        return $this->startScan($course, $sessionService, $lmsFetch, $progress, $request, $events, true);
+    }
+
+    #[Route('/api/sync/status/{course}', name: 'scan_status', methods: ['GET'])]
+    public function scanStatus(SessionService $sessionService, LmsFetchService $lmsFetch, ScanProgressService $progress, Course $course): JsonResponse
+    {
+        if (!$this->userHasCourseAccess($course, $sessionService)) {
+            return new JsonResponse(['error' => 'msg.no_permissions'], 403);
+        }
+
+        $active = $progress->isActive($course->getId());
+        $status = $progress->get($course->getId());
+        $status['active'] = $active;
+        if ($status["status"] == "complete" && !$status["active"]) {
+            $user = $this->getUser();
+            $report = $course->getLatestReport();
+            $reportArr = $report->toArray();
+            $reportArr['files'] = $course->getFileItems();
+            $reportArr['issues'] = $course->getAllIssues();
+            $reportArr['contentItems'] = $course->getContentItems();
+            $reportArr['contentSections'] = $lmsFetch->getCourseSections($course, $user);
+            $status['data'] = $reportArr;
+            $status['messages'][] = [
+                'message' => 'msg.sync.completed',
+                'severity' => 'success',
+                'timeout' => 5000,
+                'visible' => true,
+            ];
+        }
+        $response = new JsonResponse($status);
+        $response->headers->set('Cache-Control', 'no-store, private');
+        return $response;
     }
 
     #[Route('/api/sync/content/{contentItem}', name: 'content_sync', methods: ['GET'])]

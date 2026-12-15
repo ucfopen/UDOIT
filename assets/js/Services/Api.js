@@ -26,6 +26,7 @@ export default class Api {
         saveIssue: '/api/issues/{issue}/save',
         scanContent: '/api/sync/content/{contentItem}?report={getReport}',
         scanCourse: '/api/sync/{course}',
+        scanStatus: '/api/sync/status/{course}',
         scanLmsCourse: '/api/admin/sync/lms/{lmsCourseId}',
         setMediaTracks: '/api/media/{mediaId}/settracks',
         setReportData: '/api/reports/{report}/setdata',
@@ -420,6 +421,24 @@ export default class Api {
   scanCourse(courseId) {
     let url = `${this.apiUrl}${this.endpoints.scanCourse}`;
     url = url.replace("{course}", courseId);
+
+    return this.fetchWithListeners(url, {
+      method: "GET",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
+  }
+
+  getScanStatus(courseId, signal) {
+    const url = `${this.apiUrl}${this.endpoints.scanStatus}`.replace("{course}", courseId);
+    return fetch(url, { method: "GET", credentials: "include", cache: "no-store", signal });
+  }
+
+  scanLmsCourse(lmsCourseId) {
+    let url = `${this.apiUrl}${this.endpoints.scanLmsCourse}`;
+    url = url.replace("{lmsCourseId}", lmsCourseId);
 
     return this.fetchWithListeners(url, {
       method: "GET",

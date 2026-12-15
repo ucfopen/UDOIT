@@ -41,6 +41,9 @@ class ScannerService {
         $equalAccess = new EqualAccessService();
         $localService = new LocalApiAccessibilityService();
         $json = $localService->scanContentItem($contentItem);
+        if (!is_array($json) || !isset($json['results']) || !is_array($json['results'])) {
+            throw new \RuntimeException('msg.sync.failed');
+        }
         $report = $equalAccess->generateReport($json);
 
         return $report;
