@@ -439,8 +439,9 @@ export function analyzeReport(report) {
   });
 
   let contentItemXpathForm = {};
+  let unfilteredIssues = report?.issueData || report.issues;
 
-  report.issues.forEach((issue) => {
+  unfilteredIssues.forEach((issue) => {
     // By default, we assume the issue is included in the final report.
     let issueIgnored = false;
 
