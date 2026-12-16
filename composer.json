@@ -11,9 +11,9 @@
         "doctrine/doctrine-bundle": "^3.4",
         "doctrine/doctrine-migrations-bundle": "^4.0",
         "doctrine/orm": "^3.8",
-        "firebase/php-jwt": "^7.2",
-        "oro/doctrine-extensions": "*",
-        "sentry/sentry-symfony": "^5.16",
+        "firebase/php-jwt": "^7.3",
+        "oro/doctrine-extensions": "^3.0",
+        "sentry/sentry-symfony": "^5.17",
         "symfony/asset": "^8.1",
         "symfony/console": "^8.1",
         "symfony/doctrine-messenger": "^8.1",
@@ -40,16 +40,16 @@
         "symfony/web-link": "^8.1",
         "symfony/webpack-encore-bundle": "^2.4",
         "symfony/yaml": "^8.1",
-        "twig/extra-bundle": "^3.29",
-        "twig/twig": "^3.30"
+        "twig/extra-bundle": "^3.31",
+        "twig/twig": "^3.31"
     },
     "require-dev": {
         "doctrine/doctrine-fixtures-bundle": "^4.3",
-        "phpunit/phpunit": "^13.4",
+        "phpunit/phpunit": "^13.5",
         "symfony/browser-kit": "^8.1",
         "symfony/debug-bundle": "^8.1",
         "symfony/maker-bundle": "^1.68",
-        "symfony/phpunit-bridge": "^8.1",
+        "symfony/phpunit-bridge": "^8.2",
         "symfony/stopwatch": "^8.1",
         "symfony/web-profiler-bundle": "^8.1"
     },
