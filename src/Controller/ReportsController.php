@@ -7,6 +7,7 @@ use App\Entity\Report;
 use App\Entity\Issue;
 use App\Response\ApiResponse;
 use App\Services\SessionService;
+use App\Services\LmsFetchService;
 use App\Services\UtilityService;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -54,7 +55,7 @@ class ReportsController extends ApiController
     }
 
     #[Route('/api/courses/{course}/reports/latest', methods: ['GET'], name: 'get_latest_report')]
-    public function getLatestReport(SessionService $sessionService, Course $course): JsonResponse
+    public function getLatestReport(SessionService $sessionService, LmsFetchService $lmsFetch, Course $course): JsonResponse
     {
         $apiResponse = new ApiResponse();
         $reportArr = false;
@@ -117,14 +118,19 @@ class ReportsController extends ApiController
             $data = json_decode($request->getContent(), true);
             $reportFields = [
                 'issues' => 'setIssues',
+                'issuesFixed' => 'setIssuesFixed',
+                'issuesReviewed' => 'setIssuesReviewed',
                 'potentialIssues' => 'setPotentialIssues',
+                'potentialIssuesFixed' => 'setPotentialIssuesFixed',
+                'potentialIssuesReviewed' => 'setPotentialIssuesReviewed',
                 'unreviewedFiles' => 'setUnreviewedFiles',
                 'reviewedFiles' => 'setReviewedFiles',
+                'highestScanRule' => 'setHighestScanRule'
             ];
 
             foreach ($reportFields as $field => $setter) {
                 if (isset($data[$field])) {
-                    $report->{$setter}((int) $data[$field]);
+                    $report->{$setter}($data[$field]);
                 }
             }
 

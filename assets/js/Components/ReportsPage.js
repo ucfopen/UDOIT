@@ -8,6 +8,7 @@ import StatusPill from './Widgets/StatusPill'
 import ProgressIcon from './Icons/ProgressIcon'
 import PrintIcon from './Icons/PrintIcon'
 import RightArrowIcon from './Icons/RightArrowIcon'
+import SeverityIssueIcon from './Icons/SeverityIssueIcon'
 import SortIcon from './Icons/SortIcon'
 import './ReportsPage.css'
 import { ISSUE_FILTER } from '../Services/Constants'
@@ -22,14 +23,25 @@ export default function ReportsPage({
 
   const [reports, setReports] = useState([])
   const [fetchedReports, setFetchedReports] = useState(false)
+  const [reportsError, setReportsError] = useState(false)
   const [issues, setIssues] = useState([])
   const [showTable, setShowTable] = useState(false)
 
   const getReportHistory = () => {
+    setReportsError(false)
+    setFetchedReports(false)
     api.getReportHistory()
-      .then((responseStr) => responseStr.json())
+      .then((responseStr) => {
+        if (!responseStr.ok) throw new Error('Failed to load report history')
+        return responseStr.json()
+      })
       .then((response) => {
+        if (response.errors?.length || !Array.isArray(response.data)) throw new Error('Invalid report history')
         setReports(response.data)
+        setFetchedReports(true)
+      })
+      .catch(() => {
+        setReportsError(true)
         setFetchedReports(true)
       })
   }
@@ -38,7 +50,7 @@ export default function ReportsPage({
 
     let rules = []
 
-    for (let issue of report.issues) {
+    for (let issue of report.issueData) {
       const rule = issue.scanRuleId
       const status = issue.status
 
@@ -164,7 +176,7 @@ export default function ReportsPage({
       { id: "created", text: t('report.header.date') },
       { id: "knownBarriers", text: t('report.header.issues'), alignText: 'center' },
       { id: "potentialBarriers", text: t('report.header.potential'), alignText: 'center' },
-      { id: "unreviewedFiles", text: t('report.header.suggestions'), alignText: 'center' },
+      { id: "unreviewedFiles", text: t('report.header.files_unreviewed'), alignText: 'center' },
       { id: "contentHandled", text: t('report.header.items_handled'), alignText: 'center' },
       { id: "reviewedFiles", text: t('report.header.files_reviewed'), alignText: 'center'}
     ]
@@ -319,13 +331,20 @@ export default function ReportsPage({
           </div>
         </div>
       )}
-      { (fetchedReports && reports.length === 0) && (
+      {reportsError && (
+        <div role="alert" className="w-100 flex-column justify-content-center align-items-center gap-2">
+          <div className="flex-row gap-2 align-items-center">
+            <SeverityIssueIcon className="icon-md udoit-issue" alt="" aria-hidden="true"/><p>{t('scan.error.history')}</p></div>
+          <button className="btn-secondary" onClick={getReportHistory}>{t('scan.error.retry')}</button>
+        </div>
+      )}
+      { (fetchedReports && !reportsError && reports.length === 0) && (
         <div className="flex-row justify-content-center mt-3">
           <h2 className="mt-0 mb-0">{t('report.label.no_results')}</h2>
         </div>
       )}
 
-      { (fetchedReports && reports.length > 0) && (
+      { (fetchedReports && !reportsError && reports.length > 0) && (
         <>
           <p className="pageSubtitle">{t('report.subtitle')}</p>
           <div className="flex-column">

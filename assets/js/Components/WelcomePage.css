@@ -126,6 +126,32 @@
 
 
 
+.scan-progress {
+  align-items: center;
+  padding: 1rem 0;
+}
+
+.scan-progress__status {
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.scan-progress .loader {
+  width: min(100%, 28rem);
+}
+
+.scan-progress__hint {
+  margin: 0;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-progress .loader {
+    animation: none;
+  }
+}
+
 .invisible-spacer {
   padding-bottom: 4rem;
 }

@@ -2,8 +2,9 @@ import React, { useState, useEffect } from 'react'
 import ProgressCircle from './Widgets/ProgressCircle'
 import ContentAnnouncementIcon from './Icons/ContentAnnouncementIcon'
 import ContentPageIcon from './Icons/ContentPageIcon'
-import InfoIcon from './Icons/InfoIcon'
 import ProgressIcon from './Icons/ProgressIcon'
+import { scanProgressMessage } from './Widgets/ScanProgress'
+import InfoIcon from './Icons/InfoIcon'
 import RightArrowIcon from './Icons/RightArrowIcon'
 import SeverityIcon from './Icons/SeverityIcon'
 import SummaryIcon from './Icons/SummaryIcon'
@@ -19,6 +20,7 @@ export default function HomePage({
   hasNewReport,
   quickIssues,
   syncComplete,
+  scanProgress,
   handleFullCourseRescan
 }) {
 
@@ -59,38 +61,12 @@ export default function HomePage({
   useEffect(() => {
     if (!hasNewReport) return
 
-    let tempTotalIssues = 0
-    let tempTotalPotentialIssues = 0
-    let tempTotalIssuesFixed = 0
-    let tempTotalPotentialIssuesFixed = 0
-    let tempTotalFiles = 0
-    let tempTotalFilesReviewed = 0
-
-    if(report.issues && report.issues.length > 0) {
-      for (const i of report.issues){
-        if(i.type === 'error') {
-          tempTotalIssues += 1
-          if (i.status !== 0) {
-            tempTotalIssuesFixed += 1
-          }
-        }
-        else if (i.type === 'potential' || i.type === 'suggestion'){
-          tempTotalPotentialIssues +=1
-          if (i.status !== 0) {
-            tempTotalPotentialIssuesFixed += 1
-          }
-        }
-      }
-    }
-
-    if (report.files) {
-      for (const [key, fileData] of Object.entries(report.files)) {
-        tempTotalFiles += 1
-        if (fileData.reviewed) {
-          tempTotalFilesReviewed += 1
-        }
-      }
-    }
+    let tempTotalIssuesFixed = report.issuesFixed + report.issuesReviewed
+    let tempTotalPotentialIssuesFixed = report.potentialIssuesFixed + report.potentialIssuesReviewed
+    let tempTotalIssues = tempTotalIssuesFixed + report.issues
+    let tempTotalPotentialIssues = tempTotalPotentialIssuesFixed + report.potentialIssues
+    let tempTotalFilesReviewed = report.reviewedFiles
+    let tempTotalFiles = report.reviewedFiles + report.unreviewedFiles
 
     const tempTotalCombined = tempTotalIssues + tempTotalPotentialIssues + tempTotalFiles
     const tempTotalCombinedFixed = tempTotalIssuesFixed + tempTotalPotentialIssuesFixed + tempTotalFilesReviewed
@@ -135,25 +111,24 @@ export default function HomePage({
     <div className="flex-column flex-grow-1">
       <div className="pageTitleRow">
         <h1 id="pageTitle" className="pageTitle">{t('summary.title')}</h1>
-        { !syncComplete ? (
-          <button className="btn-small btn-icon-left" tabIndex="0" disabled>
-            <ProgressIcon className="icon-sm spinner" />
-            <div className="flex-column justify-content-center">
-              {t('welcome.label.scanning')}
-            </div>
-          </button>
-          ) : (
+          {syncComplete && (
             <button
               onClick={() => handleFullCourseRescan()}
               className="btn-small btn-icon-left btn-secondary"
+              disabled={!syncComplete}
               tabIndex="0">
-                <SummaryIcon className="icon-md" />
-                <div className="flex-column justify-content-center">
-                  {t('settings.button.force_full_rescan')}
-                </div>
-              </button>
-          )
-        }
+              <SummaryIcon className="icon-md" />
+              <div className="flex-column justify-content-center">
+                {t('settings.button.force_full_rescan')}
+              </div>
+            </button>
+          )}
+          {!syncComplete && (
+            <div className="flex-row justify-content-end align-items-center subtext gap-1" role="status" aria-live="polite">
+              <ProgressIcon className="icon-md udoit-info spinner" alt="" aria-hidden="true"/>
+              {scanProgressMessage(t, scanProgress)}
+            </div>
+          )}
       </div>
       <p className="pageSubtitle">{t('summary.description')}</p>
 
