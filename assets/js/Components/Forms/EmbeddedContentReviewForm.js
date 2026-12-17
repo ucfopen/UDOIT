@@ -91,7 +91,7 @@ export default function EmbeddedContentReviewForm({
     
     if(activeOption === FORM_OPTIONS.REVIEW_CONTENT) {
       if(!hasReviewedKeyboard || !hasReviewedContrast || !hasReviewedCaptions) {
-        tempErrors[FORM_OPTIONS.REVIEW_CONTENT].push({ text: t('If the embedded content cannot meet these requirements, either replace it or add an equivalent accessible alternative.'), type: "error" });
+        tempErrors[FORM_OPTIONS.REVIEW_CONTENT].push({ text: t('form.embedded_content_review.msg.required'), type: "error" });
       }
     }
     
