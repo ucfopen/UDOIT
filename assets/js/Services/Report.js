@@ -585,7 +585,7 @@ export function analyzeReport(report) {
   });
 
   report.files.forEach((file) => {
-    if (lmsIdToFileMap[file.metadata.replacementFileId]) {
+    if (lmsIdToFileMap[file.metadata.replacementFileId] && file.metadata.replacementFileId !== file.id) {
       file.replacement = lmsIdToFileMap[file.metadata.replacementFileId];
       let tempFile = file.replacement;
       while (tempFile.replacement && tempFile.id !== tempFile.replacement.id) {

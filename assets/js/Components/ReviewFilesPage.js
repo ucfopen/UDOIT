@@ -152,6 +152,10 @@ export default function ReviewFilesPage({
       currentState = sessionFiles[fileId];
     }
 
+    if (fileData.replacement?.id === fileData.id) {
+      fileData.replacement = null;
+    }
+
     return {
       fileData: Object.assign({}, fileData),
       id: fileId,
