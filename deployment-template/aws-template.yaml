@@ -1,0 +1,928 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  AWS CloudFormation template for deploying UDOIT for Canvas.
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: Required configuration
+        Parameters:
+          - JwkBaseUrl
+      - Label:
+          default: Deployment-specific configuration
+        Parameters:
+          - SentryDsnSecretArn
+          - UdoitImage
+      - Label:
+          default: Canvas institution setup (after initial deployment)
+        Parameters:
+          - InstitutionName
+          - InstitutionCanvasDomain
+          - InstitutionCanvasVanityDomain
+          - InstitutionCanvasAccountId
+          - InstitutionApiClientId
+    ParameterLabels:
+      JwkBaseUrl:
+        default: Canvas LTI base URL
+      SentryDsnSecretArn:
+        default: Sentry DSN secret ARN
+      UdoitImage:
+        default: UDOIT container image
+
+Parameters:
+  JwkBaseUrl:
+    Type: String
+    Default: https://canvas.instructure.com/
+    Description: >-
+      Canvas LTI authentication base URL, including https:// and a trailing slash.
+      Keep the default for Canvas cloud production. For test or beta, use the
+      corresponding Canvas SSO URL; for self-hosted Canvas, use its LTI base URL.
+  SentryDsnSecretArn:
+    Type: String
+    Default: ''
+    Description: Optional ARN of a Secrets Manager secret containing the Sentry DSN as a plain string.
+  UdoitImage:
+    Type: String
+    Default: ghcr.io/ucfopen/udoit:dev
+    MinLength: 1
+    Description: Public UDOIT container image URI used by both the app and migrations.
+  InstitutionName:
+    Type: String
+    Default: ''
+    MaxLength: 255
+    Description: Institution name. Leave blank for the initial deployment.
+  InstitutionCanvasDomain:
+    Type: String
+    Default: ''
+    MaxLength: 255
+    Description: Canvas domain without https:// or a trailing slash. Leave blank for the initial deployment.
+  InstitutionCanvasVanityDomain:
+    Type: String
+    Default: ''
+    MaxLength: 255
+    Description: Optional alternate Canvas domain without https:// or a trailing slash.
+  InstitutionCanvasAccountId:
+    Type: String
+    Default: ''
+    MaxLength: 255
+    Description: Canvas account ID. Leave blank for the initial deployment.
+  InstitutionApiClientId:
+    Type: String
+    Default: ''
+    MaxLength: 19
+    Description: Canvas API developer key client ID, not the LTI key ID. Leave blank for the initial deployment.
+Rules:
+  CompleteInstitutionSetup:
+    Assertions:
+      - Assert: !Or
+          - !And
+              - !Equals [!Ref InstitutionName, '']
+              - !Equals [!Ref InstitutionCanvasDomain, '']
+              - !Equals [!Ref InstitutionCanvasVanityDomain, '']
+              - !Equals [!Ref InstitutionCanvasAccountId, '']
+              - !Equals [!Ref InstitutionApiClientId, '']
+          - !And
+              - !Not [!Equals [!Ref InstitutionName, '']]
+              - !Not [!Equals [!Ref InstitutionCanvasDomain, '']]
+              - !Not [!Equals [!Ref InstitutionCanvasAccountId, '']]
+              - !Not [!Equals [!Ref InstitutionApiClientId, '']]
+        AssertDescription: Provide all required institution settings together, or leave them all blank.
+Conditions:
+  HasSentryDsn: !Not [!Equals [!Ref SentryDsnSecretArn, '']]
+  HasInstitutionSetup: !Not [!Equals [!Ref InstitutionName, '']]
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.42.0.0/16
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-vpc'
+
+  AceDnsZone:
+    Type: AWS::Route53::HostedZone
+    Properties:
+      Name: host.docker.internal
+      HostedZoneConfig:
+        Comment: Resolve UDOIT's ACE hostname to the task-local checker
+      VPCs:
+        - VPCId: !Ref Vpc
+          VPCRegion: !Ref AWS::Region
+
+  AceDnsRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref AceDnsZone
+      Name: host.docker.internal.
+      Type: A
+      TTL: '60'
+      ResourceRecords:
+        - 127.0.0.1
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      InternetGatewayId: !Ref InternetGateway
+      VpcId: !Ref Vpc
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: 10.42.0.0/24
+
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: 10.42.1.0/24
+
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: 10.42.2.0/24
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: 10.42.3.0/24
+
+  PublicSubnetRouteA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      SubnetId: !Ref PublicSubnetA
+
+  PublicSubnetRouteB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      SubnetId: !Ref PublicSubnetB
+
+  CloudFrontPrefixLookupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+      Policies:
+        - PolicyName: FindCloudFrontPrefixList
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ec2:DescribeManagedPrefixLists
+                Resource: '*'
+
+  CloudFrontPrefixLookup:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt CloudFrontPrefixLookupRole.Arn
+      Timeout: 60
+      Code:
+        ZipFile: |
+          import logging
+          import boto3
+          import cfnresponse
+
+          logger = logging.getLogger()
+          logger.setLevel(logging.INFO)
+
+          def handler(event, context):
+              physical_id = event.get("PhysicalResourceId", event["LogicalResourceId"])
+              try:
+                  data = {}
+                  if event["RequestType"] != "Delete":
+                      ec2 = boto3.client("ec2")
+                      pages = ec2.get_paginator("describe_managed_prefix_lists").paginate(
+                          Filters=[
+                              {"Name": "prefix-list-name", "Values": ["com.amazonaws.global.cloudfront.origin-facing"]},
+                              {"Name": "owner-id", "Values": ["AWS"]},
+                          ]
+                      )
+                      matches = [item["PrefixListId"] for page in pages for item in page["PrefixLists"]]
+                      if len(matches) != 1:
+                          raise ValueError("Expected one CloudFront origin-facing prefix list")
+                      data["PrefixListId"] = matches[0]
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, data, physical_id)
+              except Exception:
+                  logger.exception("CloudFront prefix list lookup failed")
+                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, physical_id)
+
+  CloudFrontPrefixLookupLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${CloudFrontPrefixLookup}'
+      RetentionInDays: 7
+
+  CloudFrontPrefixList:
+    Type: Custom::CloudFrontPrefixList
+    DependsOn: CloudFrontPrefixLookupLogGroup
+    Properties:
+      ServiceToken: !GetAtt CloudFrontPrefixLookup.Arn
+
+  LoadBalancerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: HTTP from CloudFront to the private load balancer
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourcePrefixListId: !GetAtt CloudFrontPrefixList.PrefixListId
+
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: HTTP from the load balancer only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourceSecurityGroupId: !Ref LoadBalancerSecurityGroup
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: MySQL access from UDOIT tasks only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !Ref AppSecurityGroup
+
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private subnets for the UDOIT database
+      SubnetIds:
+        - !Ref PrivateSubnetA
+        - !Ref PrivateSubnetB
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DependsOn: ApplicationSecretsInitialization
+    DeletionPolicy: Delete
+    Properties:
+      DBName: udoit3
+      Engine: mysql
+      MasterUsername: udoit_admin
+      MasterUserPassword: !Sub '{{resolve:secretsmanager:${UDoItSecrets}:SecretString:MYSQL_ADMIN_PASSWORD}}'
+      DBInstanceClass: db.t3.micro
+      AllocatedStorage: 20
+      StorageType: gp3
+      StorageEncrypted: true
+      MultiAZ: false
+      PubliclyAccessible: false
+      DeleteAutomatedBackups: true
+      DBSubnetGroupName: !Ref DatabaseSubnetGroup
+      VPCSecurityGroups:
+        - !GetAtt DatabaseSecurityGroup.GroupId
+      BackupRetentionPeriod: 1
+      DeletionProtection: false
+
+  PrivateLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internal
+      Type: application
+      LoadBalancerAttributes:
+        - Key: idle_timeout.timeout_seconds
+          Value: '300'
+      SecurityGroups:
+        - !Ref LoadBalancerSecurityGroup
+      Subnets:
+        - !Ref PrivateSubnetA
+        - !Ref PrivateSubnetB
+
+  PrivateTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Port: 80
+      Protocol: HTTP
+      TargetType: ip
+      HealthCheckPath: /udoit/lti/config
+      Matcher:
+        HttpCode: '200'
+
+  PrivateListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref PrivateLoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref PrivateTargetGroup
+
+  CloudFrontVpcOrigin:
+    Type: AWS::CloudFront::VpcOrigin
+    DependsOn:
+      - InternetGatewayAttachment
+      - PrivateListener
+    Properties:
+      VpcOriginEndpointConfig:
+        Name: !Select [2, !Split ['/', !Ref 'AWS::StackId']]
+        Arn: !Ref PrivateLoadBalancer
+        HTTPPort: 80
+        OriginProtocolPolicy: http-only
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        HttpVersion: http2
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+        Origins:
+          - Id: udoit
+            DomainName: !GetAtt PrivateLoadBalancer.DNSName
+            VpcOriginConfig:
+              VpcOriginId: !GetAtt CloudFrontVpcOrigin.Id
+              OriginReadTimeout: 120
+        DefaultCacheBehavior:
+          TargetOriginId: udoit
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          CachedMethods: [GET, HEAD]
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+        CustomErrorResponses:
+          - ErrorCode: 400
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 403
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 404
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 405
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 414
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 416
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 500
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 501
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 502
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 503
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 504
+            ErrorCachingMinTTL: 0
+
+  # ---------------------------------------------------------------------------
+  # Deployment-specific and editable settings use Parameter Store paths under
+  # /<stack name>/udoit/. ECS injects them when containers start; changes
+  # require new tasks. Some settings are managed by CloudFormation.
+  # ---------------------------------------------------------------------------
+
+  UDoItAppLms:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${AWS::StackName}/udoit/APP_LMS'
+      Description: 'LMS used by this stack: canvas. Managed by the stack; do not edit.'
+      Type: String
+      Value: canvas
+
+  UDoItBaseUrl:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${AWS::StackName}/udoit/BASE_URL'
+      Description: 'Public HTTPS address of UDOIT (the CloudFront URL generated for this stack), without a trailing slash. Managed by the stack; do not edit.'
+      Type: String
+      Value: !Sub 'https://${Distribution.DomainName}/udoit'
+
+  UDoItJwkBaseUrl:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${AWS::StackName}/udoit/JWK_BASE_URL'
+      Description: 'Canvas LTI authentication base URL, with https:// and a trailing slash. Set by the stack setting JwkBaseUrl, so change it by updating the stack. Restart the app after any change (ECS > Update service > Force new deployment).'
+      Type: String
+      Value: !Ref JwkBaseUrl
+
+  UDoItDefaultLang:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${AWS::StackName}/udoit/DEFAULT_LANG'
+      Description: 'Default interface language code, for example en. Can be edited here. Restart the app after any change (ECS > Update service > Force new deployment).'
+      Type: String
+      Value: en
+
+  UDoItLtiName:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${AWS::StackName}/udoit/APP_LTI_NAME'
+      Description: 'Name of the main UDOIT tool in the LTI configuration it gives your LMS. Can be edited here. Restart the app after any change (ECS > Update service > Force new deployment).'
+      Type: String
+      Value: UDOIT
+
+  UDoItAdminLtiName:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${AWS::StackName}/udoit/ADMIN_LTI_NAME'
+      Description: 'Name of the UDOIT admin tool in the LTI configuration it gives your LMS. Can be edited here. Restart the app after any change (ECS > Update service > Force new deployment).'
+      Type: String
+      Value: UDOIT Admin
+
+  UDoItDateFormat:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${AWS::StackName}/udoit/DATE_FORMAT'
+      Description: 'How dates are shown, as a PHP date format. Y-m-d shows dates like 2026-12-11. Can be edited here. Restart the app after any change (ECS > Update service > Force new deployment).'
+      Type: String
+      Value: Y-m-d
+
+  UDoItBackgroundColor:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${AWS::StackName}/udoit/BACKGROUND_COLOR'
+      Description: 'Background colour setting for UDOIT, as a hex code such as #ffffff. Can be edited here. Restart the app after any change (ECS > Update service > Force new deployment).'
+      Type: String
+      Value: '#ffffff'
+
+  UDoItTextColor:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${AWS::StackName}/udoit/TEXT_COLOR'
+      Description: 'Text colour setting for UDOIT, as a hex code such as #2D3B45. Can be edited here. Restart the app after any change (ECS > Update service > Force new deployment).'
+      Type: String
+      Value: '#2D3B45'
+
+  # ---------------------------------------------------------------------------
+  # Application, database, and Canvas API secrets are stored together as JSON.
+  # CloudFormation generates the secret name so the stack can be recreated
+  # without waiting for the old secret's deletion window to end.
+  # ---------------------------------------------------------------------------
+
+  UDoItSecrets:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: !Sub 'UDOIT secrets for stack ${AWS::StackName}. Set INSTITUTION_API_CLIENT_SECRET after creating the Canvas API key; do not change the generated values.'
+
+  ApplicationSecretsInitializerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+      Policies:
+        - PolicyName: InitializeApplicationSecrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                  - secretsmanager:PutSecretValue
+                Resource: !Ref UDoItSecrets
+
+  ApplicationSecretsInitializer:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt ApplicationSecretsInitializerRole.Arn
+      Timeout: 60
+      Code:
+        ZipFile: |
+          import base64
+          import hashlib
+          import json
+          import logging
+          import os
+
+          import boto3
+          import cfnresponse
+
+          logger = logging.getLogger()
+          logger.setLevel(logging.INFO)
+          secrets = boto3.client("secretsmanager")
+
+          # Hex passwords do not need URL encoding in DATABASE_URL.
+          GENERATORS = {
+              "APP_SECRET": lambda: os.urandom(16).hex(),
+              "DATABASE_ENCODE_KEY": lambda: base64.b64encode(os.urandom(32)).decode("ascii"),
+              "MYSQL_PASSWORD": lambda: os.urandom(24).hex(),
+              "MYSQL_ADMIN_PASSWORD": lambda: os.urandom(20).hex(),
+              "INSTITUTION_API_CLIENT_SECRET": lambda: "",
+          }
+
+          def validate(values):
+              app_secret = values["APP_SECRET"]
+              if not isinstance(app_secret, str) or len(app_secret) != 32:
+                  raise ValueError("Invalid application secret format")
+              if len(base64.b64decode(values["DATABASE_ENCODE_KEY"], validate=True)) != 32:
+                  raise ValueError("Invalid database encryption key format")
+              for key in ("MYSQL_PASSWORD", "MYSQL_ADMIN_PASSWORD"):
+                  value = values[key]
+                  if not isinstance(value, str) or len(value) < 32 or not value.isalnum():
+                      raise ValueError("Invalid database password format")
+              if len(values["MYSQL_ADMIN_PASSWORD"]) > 41:
+                  raise ValueError("Database administrator password exceeds the RDS limit")
+              if not isinstance(values["INSTITUTION_API_CLIENT_SECRET"], str):
+                  raise ValueError("Invalid Canvas API secret format")
+
+          def handler(event, context):
+              secret_arn = event["ResourceProperties"]["SecretArn"]
+              try:
+                  if event["RequestType"] != "Delete":
+                      try:
+                          values = json.loads(
+                              secrets.get_secret_value(SecretId=secret_arn)["SecretString"]
+                          )
+                      except secrets.exceptions.ResourceNotFoundException:
+                          values = {}
+                      # Preserve existing values when adding missing keys.
+                      missing = sorted(key for key in GENERATORS if key not in values)
+                      if missing:
+                          for key in missing:
+                              values[key] = GENERATORS[key]()
+                          token = hashlib.sha256(
+                              (event["StackId"] + event["LogicalResourceId"] + secret_arn
+                               + ",".join(missing)).encode()
+                          ).hexdigest()
+                          try:
+                              secrets.put_secret_value(
+                                  SecretId=secret_arn,
+                                  SecretString=json.dumps(values),
+                                  ClientRequestToken=token,
+                              )
+                          except secrets.exceptions.ResourceExistsException:
+                              pass
+                          values = json.loads(
+                              secrets.get_secret_value(SecretId=secret_arn)["SecretString"]
+                          )
+                      validate(values)
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, secret_arn)
+              except Exception as error:
+                  logger.error("Application secrets initialization failed: %s", type(error).__name__)
+                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, secret_arn)
+
+  ApplicationSecretsInitializerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${ApplicationSecretsInitializer}'
+      RetentionInDays: 7
+
+  ApplicationSecretsInitialization:
+    Type: Custom::ApplicationSecrets
+    DependsOn: ApplicationSecretsInitializerLogGroup
+    Properties:
+      ServiceToken: !GetAtt ApplicationSecretsInitializer.Arn
+      SecretArn: !Ref UDoItSecrets
+      SecretKeys: APP_SECRET,DATABASE_ENCODE_KEY,MYSQL_PASSWORD,MYSQL_ADMIN_PASSWORD,INSTITUTION_API_CLIENT_SECRET
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 7
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy'
+      Policies:
+        - PolicyName: ReadAppSettings
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref UDoItSecrets
+                  - !If [HasSentryDsn, !Ref SentryDsnSecretArn, !Ref 'AWS::NoValue']
+              - Effect: Allow
+                Action: ssm:GetParameters
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/udoit/*'
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    DependsOn: ApplicationSecretsInitialization
+    Properties:
+      RequiresCompatibilities:
+        - FARGATE
+      NetworkMode: awsvpc
+      Cpu: '2048'
+      Memory: '4096'
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: ace
+          Image: ghcr.io/ucfopen/equal-access-server:main
+          # ECS can restart ACE after it has run for 60 seconds. If it exits
+          # sooner, the essential container stopping causes task replacement.
+          # An unhealthy ACE can also cause ECS to replace the task.
+          Essential: true
+          RestartPolicy:
+            Enabled: true
+            RestartAttemptPeriod: 60
+          Environment:
+            - Name: PORT
+              Value: '3000'
+          # Accept HTTP responses below 500, including 404. This checks that the
+          # server responds, not that scanning works.
+          HealthCheck:
+            Command:
+              - CMD-SHELL
+              - >-
+                node -e "require('http').get('http://127.0.0.1:3000/',
+                r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"
+            Interval: 10
+            Timeout: 5
+            Retries: 6
+            StartPeriod: 30
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ace
+        - Name: migrate
+          Image: !Ref UdoitImage
+          Essential: false
+          EntryPoint:
+            - /bin/sh
+            - -c
+          Command:
+            - |
+              set -e
+              php -r '$pdo = new PDO("mysql:host=" . getenv("MYSQL_HOST") . ";dbname=" . getenv("MYSQL_DATABASE"), getenv("MYSQL_ADMIN_USER"), getenv("MYSQL_ADMIN_PASSWORD"), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); $account = "\x27udoit\x27@\x27%\x27"; $password = $pdo->quote(getenv("MYSQL_PASSWORD")); $pdo->exec("CREATE USER IF NOT EXISTS " . $account . " IDENTIFIED BY " . $password); $pdo->exec("ALTER USER " . $account . " IDENTIFIED BY " . $password); $pdo->exec("GRANT ALL PRIVILEGES ON `udoit3`.* TO " . $account);'
+              export DATABASE_URL="mysql://${MYSQL_USER}:${MYSQL_PASSWORD}@${MYSQL_HOST}:3306/${MYSQL_DATABASE}";
+              php bin/console doctrine:migrations:migrate --no-interaction
+              if [ -n "$INSTITUTION_NAME" ]; then
+                php <<'PHP'
+              <?php
+              require 'config/bootstrap.php';
+
+              $name = trim(getenv('INSTITUTION_NAME'));
+              $domain = trim(getenv('INSTITUTION_CANVAS_DOMAIN'));
+              $vanity = trim(getenv('INSTITUTION_CANVAS_VANITY_DOMAIN'));
+              $accountId = trim(getenv('INSTITUTION_CANVAS_ACCOUNT_ID'));
+              $clientId = filter_var(getenv('INSTITUTION_API_CLIENT_ID'), FILTER_VALIDATE_INT, [
+                  'options' => ['min_range' => 1],
+              ]);
+              $clientSecret = getenv('INSTITUTION_API_CLIENT_SECRET');
+              if ($name === '' || $domain === '' || $accountId === '' || $clientId === false
+                  || $clientSecret === false || $clientSecret === '' || strlen($clientSecret) > 149) {
+                  throw new RuntimeException('Invalid institution settings or API secret.');
+              }
+              foreach ([$domain, $vanity] as $host) {
+                  if ($host !== '' && (preg_match('/\s/', $host) || strpbrk($host, '/?#@') !== false)) {
+                      throw new RuntimeException('Canvas domains must be hostnames without a URL or path.');
+                  }
+              }
+
+              $kernel = new App\Kernel($_SERVER['APP_ENV'], (bool) $_SERVER['APP_DEBUG']);
+              $kernel->boot();
+              $manager = $kernel->getContainer()->get('doctrine')->getManager();
+              $connection = $manager->getConnection();
+              if ((int) $connection->fetchOne('SELECT GET_LOCK(?, 30)', ['udoit-institution-setup']) !== 1) {
+                  throw new RuntimeException('Could not acquire the institution setup lock.');
+              }
+              try {
+                  $repository = $manager->getRepository(App\Entity\Institution::class);
+                  foreach (array_unique(array_filter([$domain, $vanity])) as $host) {
+                      if ($repository->findOneBy(['lmsDomain' => $host])
+                          || $repository->findOneBy(['vanityUrl' => $host])) {
+                          echo "An institution with this Canvas domain already exists; it was not changed.\n";
+                          return;
+                      }
+                  }
+                  $institution = new App\Entity\Institution();
+                  $institution->setTitle($name);
+                  $institution->setLmsDomain($domain);
+                  $institution->setVanityUrl($vanity === '' ? null : $vanity);
+                  $institution->setLmsId('canvas');
+                  $institution->setLmsAccountId($accountId);
+                  $institution->setCreated(new DateTime());
+                  $institution->setStatus(true);
+                  $institution->setApiClientId($clientId);
+                  $institution->setApiClientSecret($clientSecret);
+                  $manager->persist($institution);
+                  $manager->flush();
+                  echo "Canvas institution created.\n";
+              } finally {
+                  $connection->executeQuery('SELECT RELEASE_LOCK(?)', ['udoit-institution-setup']);
+                  $kernel->shutdown();
+              }
+              PHP
+              fi
+          Environment:
+            - Name: APP_ENV
+              Value: prod
+            - Name: MYSQL_DATABASE
+              Value: udoit3
+            - Name: MYSQL_USER
+              Value: udoit
+            - Name: MYSQL_ADMIN_USER
+              Value: udoit_admin
+            - Name: MYSQL_HOST
+              Value: !GetAtt Database.Endpoint.Address
+            - Name: INSTITUTION_NAME
+              Value: !Ref InstitutionName
+            - Name: INSTITUTION_CANVAS_DOMAIN
+              Value: !Ref InstitutionCanvasDomain
+            - Name: INSTITUTION_CANVAS_VANITY_DOMAIN
+              Value: !Ref InstitutionCanvasVanityDomain
+            - Name: INSTITUTION_CANVAS_ACCOUNT_ID
+              Value: !Ref InstitutionCanvasAccountId
+            - Name: INSTITUTION_API_CLIENT_ID
+              Value: !Ref InstitutionApiClientId
+          Secrets:
+            - Name: APP_LMS
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${UDoItAppLms}'
+            - Name: DEFAULT_LANG
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${UDoItDefaultLang}'
+            - Name: APP_SECRET
+              ValueFrom: !Sub '${UDoItSecrets}:APP_SECRET::'
+            - Name: MYSQL_PASSWORD
+              ValueFrom: !Sub '${UDoItSecrets}:MYSQL_PASSWORD::'
+            - Name: DATABASE_ENCODE_KEY
+              ValueFrom: !Sub '${UDoItSecrets}:DATABASE_ENCODE_KEY::'
+            - Name: MYSQL_ADMIN_PASSWORD
+              ValueFrom: !Sub '${UDoItSecrets}:MYSQL_ADMIN_PASSWORD::'
+            - !If
+              - HasInstitutionSetup
+              - Name: INSTITUTION_API_CLIENT_SECRET
+                ValueFrom: !Sub '${UDoItSecrets}:INSTITUTION_API_CLIENT_SECRET::'
+              - !Ref 'AWS::NoValue'
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: migrate
+        - Name: app
+          Image: !Ref UdoitImage
+          Essential: true
+          # The LMS label forces existing tasks to reload APP_LMS on this update.
+          # The URL label starts new tasks when BASE_URL changes.
+          DockerLabels:
+            udoit.base-url: !Sub 'https://${Distribution.DomainName}/udoit'
+            udoit.app-lms: canvas
+          DependsOn:
+            - ContainerName: migrate
+              Condition: SUCCESS
+            - ContainerName: ace
+              Condition: HEALTHY
+          EntryPoint:
+            - /bin/sh
+            - -c
+          Command:
+            - 'export DATABASE_URL="mysql://${MYSQL_USER}:${MYSQL_PASSWORD}@${MYSQL_HOST}:3306/${MYSQL_DATABASE}"; exec /etc/entrypoint.sh'
+          PortMappings:
+            - ContainerPort: 80
+              Protocol: tcp
+          # Internal settings are defined in the task rather than Parameter Store.
+          Environment:
+            - Name: APP_ENV
+              Value: prod
+            - Name: SENTRY_ENV
+              Value: prod
+            - Name: APP_OAUTH_REDIRECT_PATH
+              Value: /authorize/check
+            - Name: APP_LTI_REDIRECT_PATH
+              Value: /lti/authorize/check
+            - Name: WEBPACK_PUBLIC_PATH
+              Value: /udoit/build
+            - Name: MYSQL_DATABASE
+              Value: udoit3
+            - Name: MYSQL_USER
+              Value: udoit
+            - Name: MYSQL_HOST
+              Value: !GetAtt Database.Endpoint.Address
+            - !If
+              - HasSentryDsn
+              - !Ref 'AWS::NoValue'
+              - Name: SENTRY_DSN
+                Value: ''
+          Secrets:
+            - Name: APP_LMS
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${UDoItAppLms}'
+            - Name: BASE_URL
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${UDoItBaseUrl}'
+            - Name: JWK_BASE_URL
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${UDoItJwkBaseUrl}'
+            - Name: DEFAULT_LANG
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${UDoItDefaultLang}'
+            - Name: APP_LTI_NAME
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${UDoItLtiName}'
+            - Name: ADMIN_LTI_NAME
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${UDoItAdminLtiName}'
+            - Name: DATE_FORMAT
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${UDoItDateFormat}'
+            - Name: BACKGROUND_COLOR
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${UDoItBackgroundColor}'
+            - Name: TEXT_COLOR
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${UDoItTextColor}'
+            - Name: APP_SECRET
+              ValueFrom: !Sub '${UDoItSecrets}:APP_SECRET::'
+            - Name: MYSQL_PASSWORD
+              ValueFrom: !Sub '${UDoItSecrets}:MYSQL_PASSWORD::'
+            - Name: DATABASE_ENCODE_KEY
+              ValueFrom: !Sub '${UDoItSecrets}:DATABASE_ENCODE_KEY::'
+            - !If
+              - HasSentryDsn
+              - Name: SENTRY_DSN
+                ValueFrom: !Ref SentryDsnSecretArn
+              - !Ref 'AWS::NoValue'
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: app
+
+  AppService:
+    Type: AWS::ECS::Service
+    DependsOn:
+      - PrivateListener
+      - AceDnsRecord
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref TaskDefinition
+      LaunchType: FARGATE
+      DesiredCount: 1
+      HealthCheckGracePeriodSeconds: 300
+      DeploymentConfiguration:
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: false
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          SecurityGroups:
+            - !Ref AppSecurityGroup
+          Subnets:
+            - !Ref PublicSubnetA
+            - !Ref PublicSubnetB
+      LoadBalancers:
+        - ContainerName: app
+          ContainerPort: 80
+          TargetGroupArn: !Ref PrivateTargetGroup
+
+Outputs:
+  BaseUrl:
+    Description: UDOIT's public URL; use this when registering the tool in your LMS
+    Value: !Sub 'https://${Distribution.DomainName}/udoit'
+  SettingsPath:
+    Description: Where this stack's UDOIT settings are in Parameter Store
+    Value: !Sub '/${AWS::StackName}/udoit/'
+  SecretsArn:
+    Description: Secrets Manager secret holding this stack's generated UDOIT secrets
+    Value: !Ref UDoItSecrets
